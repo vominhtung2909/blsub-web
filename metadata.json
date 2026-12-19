@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix Remix Remix web tong hop",
+  "description": "BLSub.top - Đọc truyện tranh BL, tiểu thuyết đam mỹ và xem phim BL Vietsub chất lượng cao miễn phí trên điện thoại. Cập nhật manhua, manhwa mới mỗi ngày.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

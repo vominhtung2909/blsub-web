@@ -1,0 +1,573 @@
+import { ComicItem, ComicChapter } from '../types/comic';
+import {
+  BASE_API_URL,
+  fetchApiStories,
+  mapApiStoryToComic,
+} from './blApiService';
+import { fetchComicsFromGoogleSheet } from './sheetStoriesService';
+import { slugifyVietnamese } from './sheetService';
+import { sortStoriesByLatestUpdated } from '../utils/storyHelpers';
+
+export { BASE_API_URL };
+
+// Fixed remote data source for comic chapters & Telegram image proxy
+export const COMICS_CHAPTERS_JSON_URL =
+  'https://raw.githubusercontent.com/vominhtung2909/truyen-data/main/comics_chapters.json';
+
+export const COMIC_IMG_PROXY_BASE_URL =
+  'https://img-proxy.trachanh29092005.workers.dev/img/';
+
+export interface RemoteComicChapterRaw {
+  title?: string;
+  images?: string[];
+}
+
+export interface RemoteComicRecord {
+  ten_truyen?: string;
+  url?: string;
+  chapters?: RemoteComicChapterRaw[];
+}
+
+export type RemoteComicsChaptersData = Record<string, RemoteComicRecord>;
+
+export interface ComicMatchTarget {
+  stt?: string | number;
+  ten_truyen?: string;
+  title?: string;
+  slug?: string;
+  linkNguonCao?: string;
+  link_nguon_cao?: string;
+}
+
+export interface RemoteComicChaptersResult {
+  found: boolean;
+  sttKey?: string;
+  tenTruyen?: string;
+  url?: string;
+  chapters: ComicChapter[];
+}
+
+// Global in-memory cache of comic catalog metadata
+let cachedLiveComics: ComicItem[] = [];
+let isFetchingLiveComics = false;
+let liveComicsPromise: Promise<ComicItem[]> | null = null;
+
+// In-flight deduplication only (cleared immediately on settle so every new request uses fresh ?t=Date.now())
+let inFlightChaptersJsonPromise: Promise<RemoteComicsChaptersData> | null = null;
+
+// Exported alias for compatibility
+export const COMICS_DATABASE: ComicItem[] = [];
+
+/**
+ * Convert a Telegram file_id from comics_chapters.json into the fixed image proxy URL.
+ */
+export function buildComicImageUrl(fileId: string): string {
+  const clean = String(fileId || '').trim();
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `${COMIC_IMG_PROXY_BASE_URL}${clean.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Normalize Vietnamese / Unicode text for fallback title matching.
+ */
+function normalizeMatchText(value?: string): string {
+  return String(value || '')
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function normalizeUrl(value?: string): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\/+$/, '');
+}
+
+/**
+ * Always fetch the latest comics_chapters.json directly from GitHub raw URL
+ * with ?t=${Date.now()} to bypass browser/CDN caching.
+ */
+export async function fetchRemoteComicsChaptersData(): Promise<RemoteComicsChaptersData> {
+  if (inFlightChaptersJsonPromise) {
+    return inFlightChaptersJsonPromise;
+  }
+
+  const requestUrl = `${COMICS_CHAPTERS_JSON_URL}?_t=${Date.now()}`;
+
+  inFlightChaptersJsonPromise = (async () => {
+    const res = await fetch(requestUrl, { cache: 'no-store' });
+    if (!res.ok) {
+      throw new Error(`Không thể tải dữ liệu chương truyện (HTTP ${res.status})`);
+    }
+    const text = await res.text();
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as RemoteComicsChaptersData;
+  })().finally(() => {
+    inFlightChaptersJsonPromise = null;
+  });
+
+  return inFlightChaptersJsonPromise;
+}
+
+/**
+ * Match a selected comic in comics_chapters.json by `stt` first,
+ * then fallback to `ten_truyen` / `title`, Vietnamese slug, or source URL.
+ */
+export function matchRemoteComicRecord(
+  data: RemoteComicsChaptersData,
+  target: ComicMatchTarget
+): { sttKey: string; record: RemoteComicRecord } | null {
+  if (!data || typeof data !== 'object') return null;
+
+  // 1. Primary match: exact `stt` key (e.g., "1", "2", "3")
+  if (target.stt !== undefined && target.stt !== null) {
+    const rawStt = String(target.stt).trim();
+    if (rawStt) {
+      if (data[rawStt]) {
+        return { sttKey: rawStt, record: data[rawStt] };
+      }
+      const numericStt = Number(rawStt);
+      if (!Number.isNaN(numericStt) && data[String(numericStt)]) {
+        return { sttKey: String(numericStt), record: data[String(numericStt)] };
+      }
+    }
+  }
+
+  const entries = Object.entries(data);
+
+  // 2. Fallback match: `ten_truyen` or `title` (case-insensitive, trimmed)
+  const targetTitles = [target.ten_truyen, target.title]
+    .map((t) => normalizeMatchText(t))
+    .filter(Boolean);
+
+  if (targetTitles.length > 0) {
+    for (const [sttKey, record] of entries) {
+      const recTitle = normalizeMatchText(record?.ten_truyen);
+      if (recTitle && targetTitles.includes(recTitle)) {
+        return { sttKey, record };
+      }
+    }
+  }
+
+  // 3. Fallback match: slugified `ten_truyen` vs `slug`
+  const targetSlugs = [
+    target.slug,
+    target.ten_truyen ? slugifyVietnamese(target.ten_truyen) : '',
+    target.title ? slugifyVietnamese(target.title) : '',
+  ]
+    .map((s) => String(s || '').trim().toLowerCase())
+    .filter(Boolean);
+
+  if (targetSlugs.length > 0) {
+    for (const [sttKey, record] of entries) {
+      const recSlug = record?.ten_truyen ? slugifyVietnamese(record.ten_truyen).toLowerCase() : '';
+      if (recSlug && targetSlugs.includes(recSlug)) {
+        return { sttKey, record };
+      }
+    }
+  }
+
+  // 4. Fallback match: source URL
+  const targetUrl = normalizeUrl(target.linkNguonCao || target.link_nguon_cao);
+  if (targetUrl) {
+    for (const [sttKey, record] of entries) {
+      if (record?.url && normalizeUrl(record.url) === targetUrl) {
+        return { sttKey, record };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Map raw chapters from comics_chapters.json into ComicChapter[] with proxy image URLs.
+ */
+export function mapRemoteChaptersToComicChapters(
+  slug: string,
+  record: RemoteComicRecord
+): ComicChapter[] {
+  const rawChapters = Array.isArray(record?.chapters) ? record.chapters : [];
+
+  return rawChapters.map((rawCh, index) => {
+    const chapterNumber = index + 1;
+    const title = String(rawCh?.title || '').trim() || `Chương ${chapterNumber}`;
+    const pages = Array.isArray(rawCh?.images)
+      ? rawCh.images.map((fileId) => buildComicImageUrl(fileId)).filter(Boolean)
+      : [];
+
+    return {
+      id: `${slug}-chap-${chapterNumber}`,
+      chapterNumber,
+      title,
+      releasedAt: pages.length > 0 ? `${pages.length} trang` : 'Chưa có ảnh',
+      pages,
+    };
+  });
+}
+
+/**
+ * Fetch fresh chapters for a specific comic from the remote GitHub JSON.
+ */
+export async function fetchComicChaptersFromRemote(
+  target: ComicMatchTarget & { slug: string }
+): Promise<RemoteComicChaptersResult> {
+  const data = await fetchRemoteComicsChaptersData();
+  const matched = matchRemoteComicRecord(data, target);
+
+  if (!matched) {
+    return {
+      found: false,
+      chapters: [],
+    };
+  }
+
+  const chapters = mapRemoteChaptersToComicChapters(target.slug, matched.record);
+
+  return {
+    found: true,
+    sttKey: matched.sttKey,
+    tenTruyen: matched.record.ten_truyen,
+    url: matched.record.url,
+    chapters,
+  };
+}
+
+/**
+ * Safely parse and extract image URLs from raw content (kept for compatibility).
+ */
+export function extractPagesFromContent(rawContent: unknown): string[] {
+  if (!rawContent) return [];
+  if (Array.isArray(rawContent)) {
+    return rawContent
+      .map((item) => buildComicImageUrl(String(item || '')))
+      .filter((s) => s.length > 0);
+  }
+  if (typeof rawContent === 'string') {
+    const trimmed = rawContent.trim();
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((item) => buildComicImageUrl(String(item || '')))
+            .filter((s) => s.length > 0);
+        }
+      } catch {
+        // Continue to text splitting
+      }
+    }
+    const lines = trimmed
+      .split(/[\r\n,]+/)
+      .map((s) => buildComicImageUrl(s))
+      .filter((s) => s.length > 0);
+    if (lines.length > 0) return lines;
+  }
+  return [];
+}
+
+/**
+ * Apply chapters from comics_chapters.json onto a ComicItem.
+ */
+function applyRemoteChaptersToComic(
+  comic: ComicItem,
+  remoteData: RemoteComicsChaptersData | null
+): ComicItem {
+  if (!remoteData) {
+    return {
+      ...comic,
+      chapters: comic.chapters || [],
+    };
+  }
+
+  const matched = matchRemoteComicRecord(remoteData, comic);
+  if (!matched) {
+    return {
+      ...comic,
+      chapters: [],
+      totalChapters: 0,
+      latestChapter: comic.status === 'completed' ? 'Full' : 'Đang cập nhật',
+    };
+  }
+
+  const chapters = mapRemoteChaptersToComicChapters(comic.slug, matched.record);
+  const latestTitle =
+    chapters.length > 0
+      ? chapters[chapters.length - 1].title
+      : comic.status === 'completed'
+      ? 'Full'
+      : 'Đang cập nhật';
+
+  return {
+    ...comic,
+    stt: comic.stt ?? matched.sttKey,
+    chapters,
+    totalChapters: chapters.length,
+    latestChapter: latestTitle,
+  };
+}
+
+/**
+ * Fetch all comics from Google Sheet TruyenTranh and enrich their chapter lists
+ * strictly from the remote GitHub comics_chapters.json.
+ */
+export async function fetchLiveComics(forceRefresh = false): Promise<ComicItem[]> {
+  if (!forceRefresh && cachedLiveComics.length > 0) {
+    return cachedLiveComics;
+  }
+
+  if (isFetchingLiveComics && liveComicsPromise) {
+    return liveComicsPromise;
+  }
+
+  isFetchingLiveComics = true;
+  liveComicsPromise = (async () => {
+    try {
+      const [sheetComics, remoteChaptersData] = await Promise.all([
+        fetchComicsFromGoogleSheet(forceRefresh).catch((e) => {
+          console.warn('[ComicService] Google Sheet comics load error:', e);
+          return [] as ComicItem[];
+        }),
+        fetchRemoteComicsChaptersData().catch((e) => {
+          console.warn('[ComicService] Remote comics_chapters.json load error:', e);
+          return null;
+        }),
+      ]);
+
+      // Ưu tiên tuyệt đối dữ liệu từ tab TruyenTranh trên Google Sheet để không bị lẫn tiểu thuyết từ nguồn cũ
+      const mergedMap = new Map<string, ComicItem>();
+
+      if (sheetComics.length > 0) {
+        for (const item of sheetComics) {
+          mergedMap.set(item.slug, applyRemoteChaptersToComic(item, remoteChaptersData));
+        }
+      } else {
+        // Fallback duy nhất khi không tải được Google Sheet: chỉ lấy các bản ghi đích danh comic
+        const apiStories = await fetchApiStories(forceRefresh).catch((e) => {
+          console.warn('[ComicService] API stories load error:', e);
+          return [];
+        });
+        const allowedComicCategories = new Set(['comic', 'comics', 'manhwa', 'manhua', 'manga', 'webtoon']);
+        const comicStories = apiStories.filter((s) =>
+          allowedComicCategories.has(String(s.category || '').toLowerCase().trim())
+        );
+        for (const s of comicStories) {
+          const mapped = {
+            ...mapApiStoryToComic(s),
+            chapters: [],
+            totalChapters: 0,
+          };
+          if (!mergedMap.has(mapped.slug)) {
+            mergedMap.set(mapped.slug, applyRemoteChaptersToComic(mapped, remoteChaptersData));
+          }
+        }
+      }
+
+      cachedLiveComics = sortStoriesByLatestUpdated(Array.from(mergedMap.values()));
+      return cachedLiveComics;
+    } catch (err) {
+      console.warn('[ComicService] Error loading live comics:', err);
+      return cachedLiveComics;
+    } finally {
+      isFetchingLiveComics = false;
+      liveComicsPromise = null;
+    }
+  })();
+
+  return liveComicsPromise;
+}
+
+/**
+ * Fetch full comic metadata and latest chapters list from comics_chapters.json.
+ */
+export async function fetchLiveComicDetail(
+  slug: string,
+  _forceRefresh = true
+): Promise<ComicItem | null> {
+  try {
+    if (cachedLiveComics.length === 0) {
+      await fetchLiveComics();
+    }
+
+    const localItem = cachedLiveComics.find((c) => c.slug === slug);
+    const remoteData = await fetchRemoteComicsChaptersData().catch((err) => {
+      console.warn('[ComicService] Failed to fetch remote chapters JSON:', err);
+      return null;
+    });
+
+    if (localItem) {
+      const updated = applyRemoteChaptersToComic(localItem, remoteData);
+      const existingIndex = cachedLiveComics.findIndex((c) => c.slug === slug);
+      if (existingIndex !== -1) {
+        cachedLiveComics[existingIndex] = updated;
+      }
+      return updated;
+    }
+
+    // Fallback: if comic isn't in Google Sheet yet, try matching directly from comics_chapters.json by slug
+    if (remoteData) {
+      const matched = matchRemoteComicRecord(remoteData, { slug });
+      if (matched) {
+        const chapters = mapRemoteChaptersToComicChapters(slug, matched.record);
+        const title = matched.record.ten_truyen || `Truyện Tranh #${matched.sttKey}`;
+        const created: ComicItem = {
+          id: `remote-comic-${matched.sttKey}-${slug}`,
+          stt: matched.sttKey,
+          title,
+          ten_truyen: title,
+          slug,
+          cover: '',
+          author: 'Đang cập nhật',
+          totalChapters: chapters.length,
+          latestChapter: chapters.length > 0 ? chapters[chapters.length - 1].title : 'Đang cập nhật',
+          status: 'ongoing',
+          genres: ['Đam Mỹ'],
+          synopsis: '',
+          views: 0,
+          rating: 5,
+          linkNguonCao: matched.record.url,
+          updatedAt: 'Hôm nay',
+          chapters,
+        };
+        cachedLiveComics.push(created);
+        return created;
+      }
+    }
+
+    return null;
+  } catch (err) {
+    console.warn(`[ComicService] Detail fetch error for ${slug}:`, err);
+    return getComicBySlug(slug) || null;
+  }
+}
+
+/**
+ * Fetch a specific chapter with images directly from comics_chapters.json (?t=Date.now()).
+ */
+export async function fetchLiveComicChapter(
+  slug: string,
+  chapterNum: number | string,
+  comicHint?: ComicItem
+): Promise<{ comic: ComicItem; chapter: ComicChapter | null; foundComic: boolean } | null> {
+  const parsed = typeof chapterNum === 'number' ? chapterNum : parseInt(String(chapterNum), 10);
+  const num = Number.isNaN(parsed) ? 1 : parsed;
+
+  let baseComic: ComicItem | null = comicHint || getComicBySlug(slug) || null;
+  if (!baseComic) {
+    baseComic = await fetchLiveComicDetail(slug);
+  }
+
+  const remoteData = await fetchRemoteComicsChaptersData();
+  const matchTarget: ComicMatchTarget = baseComic
+    ? {
+        stt: baseComic.stt,
+        ten_truyen: baseComic.ten_truyen || baseComic.title,
+        title: baseComic.title,
+        slug: baseComic.slug || slug,
+        linkNguonCao: baseComic.linkNguonCao || baseComic.link_nguon_cao,
+      }
+    : { slug };
+
+  const matched = matchRemoteComicRecord(remoteData, matchTarget);
+  const chapters = matched ? mapRemoteChaptersToComicChapters(slug, matched.record) : [];
+
+  const comic: ComicItem = baseComic
+    ? {
+        ...baseComic,
+        stt: baseComic.stt ?? matched?.sttKey,
+        chapters,
+        totalChapters: chapters.length,
+        latestChapter:
+          chapters.length > 0
+            ? chapters[chapters.length - 1].title
+            : baseComic.latestChapter,
+      }
+    : {
+        id: `remote-comic-${matched?.sttKey || slug}`,
+        stt: matched?.sttKey,
+        title: matched?.record.ten_truyen || slug,
+        ten_truyen: matched?.record.ten_truyen || slug,
+        slug,
+        cover: '',
+        author: 'Đang cập nhật',
+        totalChapters: chapters.length,
+        latestChapter: chapters.length > 0 ? chapters[chapters.length - 1].title : 'Đang cập nhật',
+        status: 'ongoing',
+        genres: ['Đam Mỹ'],
+        synopsis: '',
+        views: 0,
+        rating: 5,
+        updatedAt: 'Hôm nay',
+        chapters,
+      };
+
+  const existingIndex = cachedLiveComics.findIndex((c) => c.slug === slug);
+  if (existingIndex !== -1) {
+    cachedLiveComics[existingIndex] = comic;
+  }
+
+  const matchedChapter =
+    chapters.find((ch) => ch.chapterNumber === num) ||
+    (num <= 0 && chapters.length > 0 ? chapters[0] : null);
+
+  return {
+    comic,
+    chapter: matchedChapter,
+    foundComic: Boolean(matched),
+  };
+}
+
+export function getAllComics(): ComicItem[] {
+  return cachedLiveComics;
+}
+
+export function getFeaturedComics(): ComicItem[] {
+  return cachedLiveComics.slice(0, 8);
+}
+
+export function getComicBySlug(slug: string): ComicItem | undefined {
+  const target = (slug || '').trim().toLowerCase();
+  return cachedLiveComics.find(
+    (c) =>
+      c.slug === target ||
+      slugifyVietnamese(c.ten_truyen || c.title) === target
+  );
+}
+
+export function getComicChapter(
+  slug: string,
+  chapterNum: number
+): { comic: ComicItem; chapter: ComicChapter } | null {
+  const comic = getComicBySlug(slug);
+  if (!comic || !comic.chapters || comic.chapters.length === 0) return null;
+  const chapter =
+    comic.chapters.find((ch) => ch.chapterNumber === chapterNum) || comic.chapters[0];
+  return { comic, chapter };
+}
+
+export function getComicsByGenre(genreSlug: string): ComicItem[] {
+  const slugClean = genreSlug.toLowerCase().trim();
+  return cachedLiveComics.filter((comic) =>
+    comic.genres.some((g) => {
+      const gClean = g.toLowerCase().replace(/[^a-z0-9]/g, '-');
+      return gClean.includes(slugClean) || slugClean.includes(gClean);
+    })
+  );
+}
+
+export function searchComics(query: string): ComicItem[] {
+  const q = query.toLowerCase().trim();
+  return cachedLiveComics.filter(
+    (c) =>
+      c.title.toLowerCase().includes(q) ||
+      c.author.toLowerCase().includes(q) ||
+      c.synopsis.toLowerCase().includes(q) ||
+      c.genres.some((g) => g.toLowerCase().includes(q))
+  );
+}

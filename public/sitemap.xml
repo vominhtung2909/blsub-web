@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap>
+    <loc>https://blsub.top/sitemap-pages.xml</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://blsub.top/sitemap-phim.xml</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://blsub.top/sitemap-truyen-tranh.xml</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://blsub.top/sitemap-tieu-thuyet.xml</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://blsub.top/sitemap-the-loai.xml</loc>
+  </sitemap>
+</sitemapindex>

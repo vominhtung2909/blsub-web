@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="vi" class="dark">
+  <head>
+    <!-- Global Safe Error Handler & Fetch Compatibility Guard -->
+    <script>
+      (function() {
+        // Prevent "Cannot set property fetch of #<Window> which has only a getter"
+        // by ensuring window.fetch has both getter and setter on window/Window.prototype
+        try {
+          if (typeof window !== 'undefined' && window.fetch) {
+            var originalFetch = window.fetch.bind(window);
+            var activeFetch = originalFetch;
+            try {
+              Object.defineProperty(window, 'fetch', {
+                get: function() {
+                  return activeFetch;
+                },
+                set: function(fn) {
+                  if (typeof fn === 'function') {
+                    activeFetch = fn;
+                  }
+                },
+                configurable: true,
+                enumerable: true
+              });
+            } catch (defErr) {
+              // Ignore if already configured
+            }
+          }
+        } catch (e) {}
+
+        // Global Safe Error Catchers
+        window.addEventListener('error', function(e) {
+          if (e && (
+            e.message === 'Script error.' ||
+            e.message === 'Script error' ||
+            (typeof e.message === 'string' && (
+              e.message.includes('Cannot set property fetch') ||
+              e.message.includes('fetch of #<Window>')
+            ))
+          )) {
+            if (e.preventDefault) e.preventDefault();
+            return true;
+          }
+        });
+
+        window.addEventListener('unhandledrejection', function(e) {
+          if (e && e.reason) {
+            var msg = String(e.reason && e.reason.message ? e.reason.message : e.reason);
+            if (msg.includes('Script error') || msg.includes('Cannot set property fetch') || msg.includes('fetch of #<Window>')) {
+              if (e.preventDefault) e.preventDefault();
+            }
+          }
+        });
+      })();
+    </script>
+
+    <!--
+      =========================================================================
+      KHU VỰC DÁN MÃ XÁC MINH & GOOGLE ANALYTICS 4 (TẠM ẨN)
+      Sau khi xác minh Google Search Console, Bing Webmaster và tạo GA4 Property
+      thật của bạn, hãy bỏ comment các thẻ bên dưới và thay mã thật vào:
+
+      <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+      <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'G-XXXXXXXXXX');
+      </script>
+
+      <meta name="google-site-verification" content="DAN_MA_GOOGLE_SEARCH_CONSOLE_THAT" />
+      <meta name="msvalidate.01" content="DAN_MA_BING_WEBMASTER_THAT" />
+      =========================================================================
+    -->
+
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+
+    <title>BLSub.top – Phim BL Vietsub, Truyện Tranh &amp; Tiểu Thuyết Đam Mỹ</title>
+    <meta name="description" content="BLSub.top - Đọc truyện tranh BL, tiểu thuyết đam mỹ và xem phim BL Vietsub chất lượng cao miễn phí trên điện thoại. Cập nhật manhua, manhwa mới mỗi ngày." />
+    <meta name="keywords" content="BLSub, BLSub.top, truyện tranh BL, đọc truyện đam mỹ, manhua đam mỹ, xem phim BL vietsub, tiểu thuyết đam mỹ, webtoon BL, boys love" />
+    <meta name="author" content="BLSub.top" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="theme-color" content="#ec4899" />
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://blsub.top/" id="canonical-meta" />
+
+    <!-- Favicon & Touch Icons -->
+    <link rel="icon" type="image/jpeg" href="https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg" />
+    <link rel="shortcut icon" href="https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg" />
+
+    <!-- Preload Font chính để tối ưu LCP & hạn chế CLS -->
+    <link rel="preload" href="/fonts/dongle-vietnamese-400.woff2" as="font" type="font/woff2" crossorigin />
+
+    <!-- Cloudflare R2 Webtoon Storage & API Preconnect / DNS-Prefetch -->
+    <link rel="preconnect" href="https://pub-51065f1b2b1b4ce69180256a8eab095c.r2.dev" crossorigin />
+    <link rel="dns-prefetch" href="https://pub-51065f1b2b1b4ce69180256a8eab095c.r2.dev" />
+    <link rel="preconnect" href="https://bl-api.trachanh29092005.workers.dev" crossorigin />
+    <link rel="dns-prefetch" href="https://bl-api.trachanh29092005.workers.dev" />
+    <link rel="preconnect" href="https://bili-proxy.trachanh29092005.workers.dev" crossorigin />
+    <link rel="dns-prefetch" href="https://bili-proxy.trachanh29092005.workers.dev" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <!-- ArtPlayer được nạp động (lazy-load) trong MoviePlayer.tsx chỉ khi phát Server 1/2 để giảm chặn render ban đầu -->
+
+    <!-- Google Fonts: display=swap tối ưu Core Web Vitals -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+
+    <!-- Open Graph / Facebook / Zalo -->
+    <meta property="og:type" content="website" id="og-type" />
+    <meta property="og:site_name" content="BLSub.top" />
+    <meta property="og:title" content="BLSub.top – Phim BL Vietsub, Truyện Tranh &amp; Tiểu Thuyết Đam Mỹ" id="og-title" />
+    <meta property="og:description" content="BLSub.top - Đọc truyện tranh BL, tiểu thuyết đam mỹ và xem phim BL Vietsub chất lượng cao miễn phí trên điện thoại. Cập nhật manhua, manhwa mới mỗi ngày." id="og-description" />
+    <meta property="og:image" content="https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg" id="og-image" />
+    <meta property="og:image:secure_url" content="https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg" id="og-image-secure" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1024" />
+    <meta property="og:image:height" content="1024" />
+    <meta property="og:image:alt" content="BLSub.top – Phim BL Vietsub, Truyện Tranh &amp; Tiểu Thuyết Đam Mỹ" />
+    <meta property="og:url" content="https://blsub.top/" id="og-url" />
+    <meta property="og:locale" content="vi_VN" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BLSub.top – Phim BL Vietsub, Truyện Tranh &amp; Tiểu Thuyết Đam Mỹ" id="twitter-title" />
+    <meta name="twitter:description" content="BLSub.top - Đọc truyện tranh BL, tiểu thuyết đam mỹ và xem phim BL Vietsub chất lượng cao miễn phí trên điện thoại. Cập nhật manhua, manhwa mới mỗi ngày." id="twitter-description" />
+    <meta name="twitter:image" content="https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg" id="twitter-image" />
+    <meta name="twitter:image:alt" content="BLSub.top – Phim BL Vietsub, Truyện Tranh &amp; Tiểu Thuyết Đam Mỹ" />
+
+    <!-- Google Search Rich Results / Schema.org Structured Data (JSON-LD) -->
+    <script type="application/ld+json" id="schema-global-jsonld">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://blsub.top/#organization",
+          "name": "BLSub",
+          "alternateName": ["BLSub", "BLSub.top"],
+          "url": "https://blsub.top",
+          "logo": {
+            "@type": "ImageObject",
+            "@id": "https://blsub.top/#logo",
+            "url": "https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg",
+            "contentUrl": "https://i.postimg.cc/mDbBJ4SG/z6859167247794-6d9c3bca7be3f1d827aeba837e8c845a.jpg",
+            "caption": "Logo BLSub.top",
+            "width": 1024,
+            "height": 1024
+          },
+          "image": {
+            "@id": "https://blsub.top/#logo"
+          },
+          "description": "BLSub.top - Nền tảng tổng hợp phim BL Vietsub, truyện tranh BL và tiểu thuyết đam mỹ dành cho độc giả Việt Nam."
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://blsub.top/#website",
+          "url": "https://blsub.top",
+          "name": "BLSub.top",
+          "alternateName": ["BLSub", "BLSub.top"],
+          "inLanguage": "vi",
+          "description": "Phim BL Vietsub, Truyện Tranh & Tiểu Thuyết Đam Mỹ",
+          "publisher": {
+            "@id": "https://blsub.top/#organization"
+          },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+              "@type": "EntryPoint",
+              "urlTemplate": "https://blsub.top/tim-kiem?q={search_term_string}"
+            },
+            "query-input": "required name=search_term_string"
+          }
+        }
+      ]
+    }
+    </script>
+  </head>
+  <body class="bg-[#050713] text-[#e2e8f0] font-sans antialiased selection:bg-[#8b5cf6] selection:text-white min-h-screen overflow-x-hidden">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

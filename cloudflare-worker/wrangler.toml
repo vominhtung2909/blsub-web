@@ -1,0 +1,21 @@
+name = "blsub-seo-gateway"
+main = "seo-gateway.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Domain công khai dùng cho canonical, Open Graph, JSON-LD và sitemap.xml
+SITE_DOMAIN = "https://blsub.top"
+
+# ⚠️ QUAN TRỌNG (CHỐNG VÒNG LẶP VÔ TẬN):
+# Dán URL gốc nơi host bản build web tĩnh (ví dụ: https://ten-project.pages.dev, https://ten-project.vercel.app, hoặc https://username.github.io/repo)
+# TUYỆT ĐỐI KHÔNG đặt ORIGIN_URL trùng "https://blsub.top" nếu Worker đang gắn route "blsub.top/*",
+# vì Worker sẽ tự fetch lại chính nó gây vòng lặp vô tận (lỗi 522 / 1101).
+ORIGIN_URL = "DAN_LINK_HOST_GOC_CUA_WEB_TINH"
+
+# Google Sheet ID dùng cho /sitemap.xml động (3 tab: Phim, TruyenTranh, TieuThuyet)
+SHEET_ID = "1ja01x5QVafNjTDrkNMwACGPO9E1q1jVQkslrrNL6Xgg"
+
+# Gắn route domain của bạn trên Cloudflare Dashboard hoặc bỏ comment bên dưới sau khi điền ORIGIN_URL thật:
+# routes = [
+#   { pattern = "blsub.top/*", zone_name = "blsub.top" }
+# ]

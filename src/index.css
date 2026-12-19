@@ -1,0 +1,917 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Poppins', 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Poppins', 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #050713;
+  --surface: rgba(11, 15, 33, 0.85);
+  --surface-hover: rgba(23, 29, 61, 0.9);
+  --surface-elevated: rgba(28, 36, 75, 0.92);
+  --surface-glass: rgba(10, 14, 30, 0.72);
+  --accent-pink: #ec4899;
+  --accent-rose: #f43f5e;
+  --accent-purple: #c084fc;
+  --accent-violet: #8b5cf6;
+  --accent-cyan: #38bdf8;
+  --accent-mint: #2dd4bf;
+  --accent-gold: #fbbf24;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --border: rgba(168, 85, 247, 0.15);
+  --border-cyan: rgba(56, 189, 248, 0.25);
+  --galaxy-glow: 0 0 35px rgba(139, 92, 246, 0.35);
+}
+
+@keyframes cosmicTwinkle {
+  0%, 100% { opacity: 0.3; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes cosmicPulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(139, 92, 246, 0.3), inset 0 0 15px rgba(56, 189, 248, 0.1); }
+  50% { box-shadow: 0 0 35px rgba(236, 72, 153, 0.5), inset 0 0 25px rgba(168, 85, 247, 0.25); }
+}
+
+@keyframes cosmicFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes starlightShimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  body, #root {
+    font-family: 'Poppins', 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #050713;
+    color: #f1f5f9;
+    overflow-x: hidden;
+    width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    line-height: 1.6;
+    font-weight: 400;
+    font-size: 0.95rem;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-heading {
+    font-family: 'Poppins', 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+
+  button, nav, .btn-dammy, .btn-dammy-subtle {
+    font-family: 'Poppins', 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-weight: 500;
+  }
+
+  input, select, textarea {
+    font-family: 'Poppins', 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  h1 {
+    font-size: 2rem;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+
+  h2 {
+    font-size: 1.5rem;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  h3 {
+    font-size: 1.25rem;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+}
+
+/* Movie Poster Container Standard Styling (2/3 aspect ratio, object-fit cover, centered) */
+.poster-container,
+.movie-card-img {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.poster-container img,
+.movie-card-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+/* Hero Banner Right Poster */
+.hero-poster-container {
+  width: 300px;
+  max-width: 25vw;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  position: relative;
+}
+
+.hero-poster-container img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 16px;
+  box-shadow: 0 0 30px rgba(255, 107, 157, 0.25);
+  display: block;
+}
+
+/* Header & Navigation Stacking & Responsive Optimization */
+header,
+#main-header,
+.glass-nav {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  z-index: 1000 !important;
+  box-sizing: border-box !important;
+}
+
+/* Tablet Header Optimization */
+@media (max-width: 1024px) {
+  #main-header .header-container {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+}
+
+/* Mobile Header Optimization */
+@media (max-width: 768px) {
+  #main-header {
+    padding-top: 0px !important;
+    padding-bottom: 0px !important;
+  }
+}
+
+/* Main Content Stacking */
+main,
+.hero-content,
+.hero-content-inner {
+  position: relative;
+  z-index: 1;
+}
+
+/* Hero Banner & Movie Sections Spacing */
+.hero-section,
+.hero,
+.hero-container {
+  position: relative;
+  padding-top: 86px !important;
+  padding-bottom: 16px !important;
+  margin-bottom: 0px !important;
+  min-height: auto !important;
+}
+
+@media (max-width: 768px) {
+  .hero-section,
+  .hero,
+  .hero-container {
+    padding-top: 72px !important;
+    padding-bottom: 12px !important;
+  }
+}
+
+.hero-content-inner {
+  padding-top: 0px !important;
+  padding-bottom: 20px !important;
+}
+
+.movie-sections,
+.category-section {
+  margin-top: 12px !important;
+  padding-top: 8px !important;
+}
+
+#movie-row-phim-moi-cap-nhat > .category-section {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+/* Movie Horizontal Row & 5-Card Fixed Layout */
+.movie-slider {
+  display: flex !important;
+  gap: 12px !important;
+  overflow-x: auto !important;
+  scroll-behavior: smooth !important;
+  -webkit-overflow-scrolling: touch;
+  width: 100% !important;
+}
+
+@media (min-width: 640px) {
+  .movie-slider {
+    gap: 16px !important;
+  }
+}
+
+/* Mobile (< 640px): 2 cards, gap 12px */
+.movie-slider-card {
+  flex: 0 0 calc((100% - 12px) / 2) !important;
+  min-width: calc((100% - 12px) / 2) !important;
+  max-width: calc((100% - 12px) / 2) !important;
+}
+
+/* Tablet (640px - 859px): 3 cards, gap 16px */
+@media (min-width: 640px) {
+  .movie-slider-card {
+    flex: 0 0 calc((100% - 32px) / 3) !important;
+    min-width: calc((100% - 32px) / 3) !important;
+    max-width: calc((100% - 32px) / 3) !important;
+  }
+}
+
+/* Tablet Landscape (768px+ with height >= 500px in landscape, or 860px - 1279px): 4 cards, gap 16px */
+@media (min-width: 860px), (orientation: landscape) and (min-width: 768px) and (min-height: 500px) and (max-width: 1279px) {
+  .movie-slider-card {
+    flex: 0 0 calc((100% - 48px) / 4) !important;
+    min-width: calc((100% - 48px) / 4) !important;
+    max-width: calc((100% - 48px) / 4) !important;
+  }
+}
+
+/* Desktop & Large Screens (>= 1280px): Exactly 6 cards, gap 16px (5 gaps = 80px) */
+@media (min-width: 1280px) {
+  .movie-slider-card {
+    flex: 0 0 calc((100% - 80px) / 6) !important;
+    min-width: calc((100% - 80px) / 6) !important;
+    max-width: calc((100% - 80px) / 6) !important;
+  }
+}
+
+/* Responsive Media Grid (Movies, Comics, Novels, Universal Genre): 2 -> 3 -> 4 (tablet landscape) -> 6 (desktop) */
+.media-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .media-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 860px), (orientation: landscape) and (min-width: 768px) and (min-height: 500px) and (max-width: 1279px) {
+  .media-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .media-card-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* Large Touch Tablets in Landscape (e.g. 1280x800, iPad Pro 1366x1024): Keep 4 cards per row */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 768px) and (max-width: 1400px) {
+  .movie-slider-card {
+    flex: 0 0 calc((100% - 48px) / 4) !important;
+    min-width: calc((100% - 48px) / 4) !important;
+    max-width: calc((100% - 48px) / 4) !important;
+  }
+
+  .media-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Floating Navigation Buttons */
+.slider-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13, 16, 26, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 107, 157, 0.3);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 16px rgba(255, 107, 157, 0.25);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0.95;
+}
+
+@media (min-width: 768px) {
+  .slider-nav-btn {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+.slider-nav-btn:hover {
+  opacity: 1;
+  transform: translateY(-50%) scale(1.14);
+  background: linear-gradient(135deg, #ff6b9d, #c084fc);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 25px rgba(255, 107, 157, 0.8), 0 12px 30px rgba(0, 0, 0, 0.9);
+}
+
+.slider-nav-btn.left {
+  left: 6px;
+}
+@media (min-width: 768px) {
+  .slider-nav-btn.left {
+    left: 12px;
+  }
+}
+
+.slider-nav-btn.right {
+  right: 6px;
+}
+@media (min-width: 768px) {
+  .slider-nav-btn.right {
+    right: 12px;
+  }
+}
+
+.slider-nav-btn:disabled,
+.slider-nav-btn.disabled {
+  opacity: 0 !important;
+  pointer-events: none;
+  cursor: default;
+}
+
+/* Custom sleek cosmic scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #050713;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #1e1b4b, #312e81);
+  border-radius: 9999px;
+  border: 1px solid rgba(139, 92, 246, 0.2);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #8b5cf6, #ec4899);
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.6);
+}
+
+/* Horizontal Row Carousel Hide Scrollbar */
+.no-scrollbar,
+.horizontal-slider {
+  overflow-x: auto !important;
+  scroll-behavior: smooth !important;
+  -webkit-overflow-scrolling: touch;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.horizontal-slider::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Cosmic Glassmorphism & Header blur */
+.glass-panel,
+.cosmic-glass {
+  background: rgba(10, 14, 30, 0.75);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 92, 246, 0.18);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(56, 189, 248, 0.04);
+}
+
+.glass-nav,
+.cosmic-nav {
+  background: rgba(5, 7, 19, 0.88);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 1px solid rgba(139, 92, 246, 0.22);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8), 0 0 25px rgba(139, 92, 246, 0.12);
+}
+
+/* Cosmic Glow effects */
+.glow-galaxy {
+  box-shadow: 0 0 30px -4px rgba(139, 92, 246, 0.5), 0 0 15px rgba(56, 189, 248, 0.3);
+}
+
+.glow-blossom,
+.glow-rose {
+  box-shadow: 0 0 25px -4px rgba(236, 72, 153, 0.5);
+}
+
+.glow-purple,
+.glow-violet {
+  box-shadow: 0 0 25px -4px rgba(168, 85, 247, 0.5);
+}
+
+.glow-cyan {
+  box-shadow: 0 0 25px -4px rgba(56, 189, 248, 0.5);
+}
+
+/* Cosmic Text Gradients */
+.galaxy-text-gradient,
+.dam-my-gradient-text {
+  background: linear-gradient(135deg, #c084fc 0%, #f472b6 35%, #c4b5fd 70%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.galaxy-subtext-gradient {
+  background: linear-gradient(135deg, #e0e7ff 0%, #c4b5fd 60%, #93c5fd 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Movie Title Hover Gradient: Matches the "Đam Mỹ đỉnh cao" image gradient */
+.movie-title-hover {
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.movie-title-hover:hover,
+.group:hover .movie-title-hover,
+.group/section:hover .movie-title-hover,
+.group/title:hover .movie-title-hover {
+  background: linear-gradient(135deg, #c084fc 0%, #f472b6 35%, #c4b5fd 70%, #38bdf8 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: 0 0 20px rgba(192, 132, 252, 0.35);
+}
+
+/* Unified Galaxy & Dam My Gradient Buttons (Darker, Sleek Cosmic Aesthetic) */
+.btn-dammy,
+.btn-dam-my-gradient,
+.btn-unified-gradient,
+.btn-cosmic-primary {
+  background: linear-gradient(135deg, #1e1b4b 0%, #2e1065 45%, #4a0e4e 75%, #0f172a 100%);
+  color: #ffffff;
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 16px rgba(126, 34, 206, 0.25);
+  font-weight: 700;
+  transition: all 0.25s ease-in-out;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-dammy::before,
+.btn-dam-my-gradient::before,
+.btn-unified-gradient::before,
+.btn-cosmic-primary::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%; width: 100%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.15), transparent);
+  transition: 0.5s;
+}
+
+.btn-dammy:hover::before,
+.btn-dam-my-gradient:hover::before,
+.btn-unified-gradient:hover::before,
+.btn-cosmic-primary:hover::before {
+  left: 100%;
+}
+
+.btn-dammy:hover,
+.btn-dam-my-gradient:hover,
+.btn-unified-gradient:hover,
+.btn-cosmic-primary:hover {
+  background: linear-gradient(135deg, #2e1065 0%, #4c1d95 45%, #581c87 75%, #1e1b4b 100%);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.8), 0 0 20px rgba(147, 51, 234, 0.35);
+  transform: translateY(-1px) scale(1.01);
+  border-color: rgba(192, 132, 252, 0.65);
+}
+
+.btn-dammy:active,
+.btn-dam-my-gradient:active,
+.btn-unified-gradient:active,
+.btn-cosmic-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-dammy-subtle,
+.btn-unified-subtle,
+.btn-cosmic-subtle {
+  background: rgba(10, 14, 32, 0.85);
+  color: #e2e8f0;
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  font-weight: 600;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.25s ease-in-out;
+}
+
+.btn-dammy-subtle:hover,
+.btn-unified-subtle:hover,
+.btn-cosmic-subtle:hover {
+  background: linear-gradient(135deg, #1e1b4b 0%, #311042 50%, #1e293b 100%);
+  color: #ffffff;
+  border-color: rgba(168, 85, 247, 0.45);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  transform: translateY(-1px);
+}
+
+.btn-unified-badge {
+  background: rgba(10, 14, 30, 0.65);
+  color: #ffffff;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+/* Floating Navigation Buttons in Cosmic Style */
+.slider-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 32, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 16px rgba(139, 92, 246, 0.35);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0.95;
+}
+
+@media (min-width: 768px) {
+  .slider-nav-btn {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+@media (max-width: 639px) {
+  .slider-nav-btn {
+    display: none !important;
+  }
+}
+
+.slider-nav-btn:hover {
+  opacity: 1;
+  transform: translateY(-50%) scale(1.14);
+  background: linear-gradient(135deg, #c084fc 0%, #f472b6 35%, #818cf8 70%, #38bdf8 100%);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 30px rgba(244, 114, 182, 0.7), 0 0 25px rgba(56, 189, 248, 0.6), 0 12px 30px rgba(0, 0, 0, 0.9);
+}
+
+.slider-nav-btn.left {
+  left: 6px;
+}
+@media (min-width: 768px) {
+  .slider-nav-btn.left {
+    left: 12px;
+  }
+}
+
+.slider-nav-btn.right {
+  right: 6px;
+}
+@media (min-width: 768px) {
+  .slider-nav-btn.right {
+    right: 12px;
+  }
+}
+
+.slider-nav-btn:disabled,
+.slider-nav-btn.disabled {
+  opacity: 0 !important;
+  pointer-events: none;
+  cursor: default;
+}
+
+/* Line clamps */
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Cosmic Orbit Keyframes for Social Media Satellites */
+@keyframes orbitSpinCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitSpinCCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes orbitCounterCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes orbitCounterCCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Elliptical Evan Orbital Paths */
+@keyframes orbitEllipseCW1 {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.02);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes orbitEllipseCCW2 {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(-180deg) scale(0.98);
+  }
+  100% {
+    transform: rotate(-360deg) scale(1);
+  }
+}
+
+@keyframes orbitEllipseCW3 {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.03);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+.animate-orbit-ring-1 {
+  animation: orbitSpinCW 32s linear infinite;
+}
+.animate-orbit-ring-2 {
+  animation: orbitSpinCCW 46s linear infinite;
+}
+.animate-orbit-ring-3 {
+  animation: orbitSpinCW 60s linear infinite;
+}
+
+.animate-counter-ring-1 {
+  animation: orbitCounterCW 32s linear infinite;
+}
+.animate-counter-ring-2 {
+  animation: orbitCounterCCW 46s linear infinite;
+}
+.animate-counter-ring-3 {
+  animation: orbitCounterCW 60s linear infinite;
+}
+
+.animate-orbit-ellipse-1 {
+  animation: orbitEllipseCW1 40s linear infinite;
+}
+.animate-orbit-ellipse-2 {
+  animation: orbitEllipseCCW2 55s linear infinite;
+}
+.animate-orbit-ellipse-3 {
+  animation: orbitEllipseCW3 72s linear infinite;
+}
+
+.orbit-track:hover .animate-orbit-ring-1,
+.orbit-track:hover .animate-orbit-ring-2,
+.orbit-track:hover .animate-orbit-ring-3,
+.orbit-track:hover .animate-counter-ring-1,
+.orbit-track:hover .animate-counter-ring-2,
+.orbit-track:hover .animate-counter-ring-3,
+.orbit-track:hover .animate-orbit-ellipse-1,
+.orbit-track:hover .animate-orbit-ellipse-2,
+.orbit-track:hover .animate-orbit-ellipse-3 {
+  animation-play-state: paused;
+}
+
+/* Custom ArtPlayer Bloom Neon Styling & 16:9 Video Canvas */
+.art-video-player,
+#bloom-player {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: 16 / 9 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background-color: #000000 !important;
+}
+
+@media (min-width: 640px) {
+  .art-video-player,
+  #bloom-player {
+    border-radius: 1rem !important; /* rounded-2xl */
+  }
+}
+
+.art-video-player .art-video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  background-color: #000000 !important;
+  display: block !important;
+}
+
+/* Hide ArtPlayer's internal controls, mask, and center state button so React overlay controls take full command without double-toggling */
+.art-video-player,
+#bloom-player,
+.art-video-player * {
+  pointer-events: none !important;
+}
+
+.art-video-player .art-bottom,
+.art-video-player .art-control,
+.art-video-player .art-layer-auto-playback,
+.art-video-player .art-mask,
+.art-video-player .art-mask-show,
+.art-video-player .art-state,
+.art-video-player .art-loading,
+.art-video-player .art-notice,
+.art-video-player .art-contextmenus,
+.art-video-player .art-info {
+  display: none !important;
+}
+
+/* Central Splash animation when toggling Play/Pause */
+@keyframes video-splash-fade {
+  0% {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.animate-video-splash {
+  animation: video-splash-fade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Custom sleek volume slider styling */
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #ec4899;
+  box-shadow: 0 0 8px #ec4899;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #ec4899;
+  box-shadow: 0 0 8px #ec4899;
+  cursor: pointer;
+}
+
+/* Compact landscape phones (<640px wide): 5 equal buttons per row */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 639px) {
+  .watch-episode-list {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Large touch tablets (>=1024px, e.g. iPad 1024x768, 1180x820, iPad Pro 1366x1024, Galaxy Tab 1280x800): compact 3-column equal episode buttons inside right sidebar */
+@media (hover: none) and (pointer: coarse) and (min-width: 1024px) and (max-width: 1400px) {
+  .watch-episode-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    max-height: 360px;
+  }
+
+  .watch-episode-list > * {
+    margin: 0 !important;
+  }
+
+  .watch-episode-item {
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    justify-content: center;
+    gap: 0;
+    padding: 0 0.5rem;
+    text-align: center;
+    box-sizing: border-box;
+  }
+
+  .watch-episode-thumb,
+  .watch-episode-check,
+  .watch-episode-playing {
+    display: none;
+  }
+
+  .watch-episode-meta {
+    width: 100%;
+    min-width: 0;
+    flex: initial;
+  }
+
+  .watch-episode-meta > * {
+    margin: 0 !important;
+  }
+
+  .watch-episode-title-row {
+    justify-content: center;
+    gap: 0.25rem;
+  }
+
+  .watch-episode-title {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .watch-episode-empty {
+    grid-column: 1 / -1;
+  }
+}

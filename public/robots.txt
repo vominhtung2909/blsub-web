@@ -1,0 +1,29 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /tim-kiem
+Disallow: /*?q=
+Disallow: /*?search=
+Disallow: /*?sort=
+Disallow: /*?filter=
+
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /tim-kiem
+Disallow: /*?q=
+Disallow: /*?search=
+Disallow: /*?sort=
+Disallow: /*?filter=
+
+User-agent: Googlebot-Image
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /tim-kiem
+Disallow: /*?q=
+Disallow: /*?search=
+
+Sitemap: https://blsub.top/sitemap.xml
