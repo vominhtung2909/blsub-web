@@ -63,41 +63,144 @@ export function parseLegacyMovieSlug(
 }
 
 /**
- * Tạo slug chuẩn cho chương truyện tranh / tiểu thuyết
+ * Làm sạch tiêu đề chương truyện tranh: tự động xóa các cụm rác do cào dữ liệu
+ * như "- Đăng nhập để đọc truyện", "– Đăng nhập để đọc truyện", "Đăng nhập để đọc truyện"
+ * (không phân biệt hoa thường) và dọn sạch khoảng trắng/dấu gạch ngang thừa.
  */
-export function buildChapterSlug(chapterNumber: number, chapterTitle?: string): string {
-  if (chapterTitle && chapterTitle.trim()) {
-    const slugFromTitle = toSlug(chapterTitle);
-    // Nếu tiêu đề chương đã có dạng chuong-N / chap-N / chapter-N thì dùng trực tiếp
-    if (/^(?:chuong|chap|chapter)-\d+/.test(slugFromTitle)) {
-      return slugFromTitle;
-    }
-    if (slugFromTitle && slugFromTitle !== String(chapterNumber)) {
-      return `chuong-${chapterNumber}-${slugFromTitle}`;
-    }
-  }
-  return `chuong-${chapterNumber}`;
+export function cleanChapterTitle(rawTitle?: string | null): string {
+  if (!rawTitle) return '';
+  const normalized = String(rawTitle).replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+
+  return normalized
+    .replace(
+      /(?:\s*[-–—|:•·]\s*)đăng\s+nhập\s+để\s+đọc\s+truyện(?:\s*[.…!]+)?/gi,
+      ''
+    )
+    .replace(
+      /đăng\s+nhập\s+để\s+đọc\s+truyện(?:\s*[.…!]+)?(?:\s*[-–—|:•·]\s*)?/gi,
+      ''
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-–—|:•·]+|[\s\-–—|:•·]+$/g, '')
+    .trim();
 }
 
 /**
- * Trích xuất số chương từ chuongSlug (hỗ trợ cả chuong-N, chap-N, chapter-N, chuong-N-ten-chuong, hoặc số thuần)
+ * Trích xuất SỐ CHƯƠNG THỰC (hỗ trợ cả số nguyên, số 0 và số thập phân như 1.5, 10.2)
+ * từ tiêu đề hoặc tên chương bằng regex ưu tiên từ khóa chương/chapter/chap, fallback `/(\d+(?:\.\d+)?)/`.
+ */
+export function extractRealChapterNumber(title?: string | number | null): number | null {
+  if (title === undefined || title === null) return null;
+  if (typeof title === 'number') {
+    return Number.isFinite(title) ? title : null;
+  }
+  const clean = String(title).trim();
+  if (!clean) return null;
+
+  const keywordMatch = clean.match(
+    /(?:chương|chuong|chapter|chap|ch\.?|tập|tap|episode|ep\.?)\s*(\d+(?:\.\d+)?)/i
+  );
+  if (keywordMatch) {
+    const num = parseFloat(keywordMatch[1]);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  const anyNumMatch = clean.match(/(\d+(?:\.\d+)?)/);
+  if (anyNumMatch) {
+    const num = parseFloat(anyNumMatch[1]);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  return null;
+}
+
+/**
+ * So sánh tăng dần theo SỐ CHƯƠNG THỰC (natural numeric sort).
+ * Hỗ trợ số nguyên & thập phân (ví dụ: 1 -> 1.5 -> 2 -> 3 -> ... -> 96 -> 97).
+ */
+export function compareChaptersByNumber<
+  T extends { chapterNumber?: number; title?: string }
+>(a: T, b: T): number {
+  const extractedA = extractRealChapterNumber(a.title);
+  const numA =
+    extractedA !== null
+      ? extractedA
+      : typeof a.chapterNumber === 'number' && Number.isFinite(a.chapterNumber)
+      ? a.chapterNumber
+      : null;
+  const extractedB = extractRealChapterNumber(b.title);
+  const numB =
+    extractedB !== null
+      ? extractedB
+      : typeof b.chapterNumber === 'number' && Number.isFinite(b.chapterNumber)
+      ? b.chapterNumber
+      : null;
+
+  if (numA !== null && numB !== null && numA !== numB) {
+    return numA - numB;
+  }
+  if (numA !== null && numB === null) return -1;
+  if (numA === null && numB !== null) return 1;
+  return String(a.title || '').localeCompare(String(b.title || ''), 'vi', {
+    numeric: true,
+    sensitivity: 'base',
+  });
+}
+
+/**
+ * Tạo slug chuẩn cho chương truyện tranh / tiểu thuyết (đồng bộ số chương thực, hỗ trợ số thập phân)
+ */
+export function buildChapterSlug(chapterNumber: number, chapterTitle?: string): string {
+  const safeNumSlug = String(chapterNumber).replace(/\./g, '-');
+  const cleanedTitle = cleanChapterTitle(chapterTitle);
+  if (cleanedTitle) {
+    const slugFromTitle = toSlug(cleanedTitle);
+    // Nếu tiêu đề chương đã có dạng chuong-N / chap-N / chapter-N (kể cả thập phân 1-5) thì dùng trực tiếp
+    if (/^(?:chuong|chap|chapter)-\d+/.test(slugFromTitle)) {
+      return slugFromTitle;
+    }
+    if (slugFromTitle && slugFromTitle !== safeNumSlug && slugFromTitle !== String(chapterNumber)) {
+      return `chuong-${safeNumSlug}-${slugFromTitle}`;
+    }
+  }
+  return `chuong-${safeNumSlug}`;
+}
+
+/**
+ * Trích xuất số chương từ chuongSlug (hỗ trợ cả chuong-N, chap-N, chapter-N, số thập phân 1.5 / 1-5, hoặc số 0)
  */
 export function parseChapterNumberFromSlug(chuongSlug: string): number | null {
   if (!chuongSlug) return null;
-  const clean = toSlug(decodeURIComponent(chuongSlug));
-  const prefixMatch = clean.match(/^(?:chuong|chap|chapter)-(\d+)/);
-  if (prefixMatch) {
-    const num = parseInt(prefixMatch[1], 10);
-    return isNaN(num) ? null : num;
+  const decoded = decodeURIComponent(chuongSlug).trim().toLowerCase();
+
+  // 1. Dạng slug số thập phân có dấu gạch ngang do toSlug tạo ra: chapter-1-5 -> 1.5
+  const dashDecimalMatch = decoded.match(/^(?:chuong|chap|chapter)-(\d+)-(\d+)$/i);
+  if (dashDecimalMatch) {
+    const num = parseFloat(`${dashDecimalMatch[1]}.${dashDecimalMatch[2]}`);
+    if (Number.isFinite(num)) return num;
   }
-  if (/^\d+$/.test(clean)) {
-    const num = parseInt(clean, 10);
-    return isNaN(num) ? null : num;
+
+  // 2. Dạng có tiền tố chuẩn kèm số nguyên hoặc thập phân chấm: chapter-1.5, chuong-3, chap-0, chuong-12-ten
+  const prefixDotMatch = decoded.match(
+    /^(?:chuong|chap|chapter|ch)-?(\d+(?:\.\d+)?)(?:$|[-_])/i
+  );
+  if (prefixDotMatch) {
+    const num = parseFloat(prefixDotMatch[1]);
+    if (Number.isFinite(num)) return num;
   }
-  const anyNumMatch = clean.match(/(\d+)/);
+
+  // 3. Số thuần (kể cả 0 hoặc 1.5)
+  if (/^\d+(?:\.\d+)?$/.test(decoded)) {
+    const num = parseFloat(decoded);
+    if (Number.isFinite(num)) return num;
+  }
+
+  // 4. Fallback trích số đầu tiên trong chuỗi
+  const anyNumMatch = decoded.match(/(\d+(?:\.\d+)?)/);
   if (anyNumMatch) {
-    const num = parseInt(anyNumMatch[1], 10);
-    return isNaN(num) ? null : num;
+    const num = parseFloat(anyNumMatch[1]);
+    return Number.isFinite(num) ? num : null;
   }
   return null;
 }

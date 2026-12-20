@@ -2,12 +2,24 @@ import { getAllBLMovies } from './api';
 import { getAllComics, fetchLiveComics } from './comicService';
 import { getAllNovels, fetchLiveNovels } from './novelService';
 import { normalizeImageUrl } from './imageUtils';
-import { toSlug } from '../utils/slug';
-import { API_URL, isAppsScriptApiConfigured } from '../config/appsScriptApi';
+import {
+  API_URL,
+  AppsScriptViewType,
+  sendViewTrackingPing,
+} from '../config/appsScriptApi';
 
 export { API_URL };
 
 export type RankingContentType = 'movie' | 'comic' | 'novel';
+export type ViewsMetricKey = 'views_last_week' | 'views_week' | 'views';
+
+export interface ViewCountFields {
+  views?: number | string;
+  views_week?: number | string;
+  views_last_week?: number | string;
+  display_views?: number;
+  stt?: string | number;
+}
 
 export interface WeeklyTopItem {
   rank: number;
@@ -15,29 +27,31 @@ export interface WeeklyTopItem {
   title: string;
   cover: string;
   views: number;
+  viewsMetric: ViewsMetricKey;
   subtitle?: string;
 }
 
 export interface WeeklyTopResponse {
   items: WeeklyTopItem[];
-  source: 'api' | 'fallback';
+  source: 'sheet';
+  viewsMetric: ViewsMetricKey;
 }
 
-interface CatalogEntry {
+interface CatalogEntry extends ViewCountFields {
   slug: string;
   title: string;
   cover: string;
-  views: number;
   subtitle?: string;
 }
 
-const SESSION_VIEW_PREFIX = 'blsub_viewed_v1';
+const CONTENT_TYPE_TO_API_TYPE: Record<RankingContentType, AppsScriptViewType> = {
+  movie: 'phim',
+  comic: 'truyen',
+  novel: 'tieuthuyet',
+};
+
 const TOP_CACHE_TTL_MS = 5 * 60 * 1000; // 5 phút
 const topCache = new Map<RankingContentType, { timestamp: number; data: WeeklyTopResponse }>();
-
-function isConfiguredApiUrl(url: string): boolean {
-  return isAppsScriptApiConfigured(url);
-}
 
 function formatSlugAsTitle(slug: string): string {
   return slug
@@ -53,42 +67,103 @@ function getFallbackCover(contentType: RankingContentType): string {
   return 'https://placehold.co/240x320/090d24/a78bfa?text=BLSUB+Phim';
 }
 
+export function toViewNumber(val: number | string | undefined | null): number {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
+  }
+  const digits = String(val ?? '').replace(/[^0-9]/g, '');
+  if (!digits) return 0;
+  const parsed = parseInt(digits, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function formatViewCount(val: number | string | undefined | null): string {
+  const num = toViewNumber(val);
+  if (num >= 1_000_000) {
+    return `${(num / 1_000_000).toFixed(num >= 10_000_000 ? 0 : 1).replace(/\.0$/, '')}M`;
+  }
+  if (num >= 1_000) {
+    return `${(num / 1_000).toFixed(num >= 10_000 ? 0 : 1).replace(/\.0$/, '')}K`;
+  }
+  return num.toLocaleString('vi-VN');
+}
+
 /**
- * 1. Tự động cộng 1 lượt xem (POST)
- * Dùng sessionStorage để mỗi phiên truy cập chỉ cộng 1 view cho 1 tác phẩm (chống F5 spam).
+ * Chọn cột lượt xem dùng để xếp Top 10 & Hero:
+ * 1. Nếu có ít nhất 1 mục có views_last_week > 0 -> dùng 'views_last_week'
+ * 2. Ngược lại, nếu có ít nhất 1 mục có views_week > 0 -> dùng 'views_week'
+ * 3. Ngược lại -> fallback sang 'views' (tổng lượt xem tích lũy)
  */
-export function trackContentView(contentType: RankingContentType, itemSlug: string): void {
-  const cleanSlug = String(itemSlug || '').trim();
-  if (!cleanSlug) return;
+export function resolveActiveViewsMetric(items: ViewCountFields[]): ViewsMetricKey {
+  if (items.some((item) => toViewNumber(item?.views_last_week) > 0)) {
+    return 'views_last_week';
+  }
+  if (items.some((item) => toViewNumber(item?.views_week) > 0)) {
+    return 'views_week';
+  }
+  return 'views';
+}
 
-  const sessionKey = `${SESSION_VIEW_PREFIX}_${contentType}_${toSlug(cleanSlug) || cleanSlug}`;
+export function getItemViewsByMetric(item: ViewCountFields, metric: ViewsMetricKey): number {
+  if (metric === 'views_last_week') return toViewNumber(item?.views_last_week);
+  if (metric === 'views_week') return toViewNumber(item?.views_week);
+  return toViewNumber(item?.views);
+}
 
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      if (window.sessionStorage.getItem(sessionKey) === '1') {
-        return;
-      }
-      window.sessionStorage.setItem(sessionKey, '1');
-    }
-  } catch {
-    // Bỏ qua nếu trình duyệt chặn sessionStorage
+/**
+ * Sắp xếp toàn bộ danh sách theo cột view đang active (views_last_week -> views_week -> views)
+ * và gắn thêm trường display_views mà KHÔNG ghi đè cột tổng views gốc.
+ */
+export function sortByActiveWeeklyViews<T extends ViewCountFields>(
+  items: T[]
+): { items: (T & { display_views: number })[]; metric: ViewsMetricKey } {
+  if (!items || items.length === 0) {
+    return { items: [], metric: 'views' };
   }
 
-  if (!isConfiguredApiUrl(API_URL)) {
-    return;
-  }
+  const metric = resolveActiveViewsMetric(items);
+  const sorted = [...items]
+    .sort((a, b) => {
+      const primaryDiff = getItemViewsByMetric(b, metric) - getItemViewsByMetric(a, metric);
+      if (primaryDiff !== 0) return primaryDiff;
 
-  fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'view',
-      contentType,
-      itemSlug: cleanSlug,
-    }),
-  }).catch((err) => {
-    console.warn(`[WeeklyRanking] Không thể gửi lượt xem (${contentType}/${cleanSlug}):`, err);
-  });
+      const weekDiff = toViewNumber(b.views_week) - toViewNumber(a.views_week);
+      if (weekDiff !== 0) return weekDiff;
+
+      const totalDiff = toViewNumber(b.views) - toViewNumber(a.views);
+      if (totalDiff !== 0) return totalDiff;
+
+      const sttA = parseInt(String(a.stt ?? 0), 10) || 0;
+      const sttB = parseInt(String(b.stt ?? 0), 10) || 0;
+      return sttB - sttA;
+    })
+    .map((item) => ({
+      ...item,
+      display_views: getItemViewsByMetric(item, metric),
+    }));
+
+  return { items: sorted, metric };
+}
+
+/**
+ * Lấy Top 10 tác phẩm xếp theo views_last_week -> views_week -> views kèm display_views.
+ */
+export function rankTop10ByWeeklyViews<T extends ViewCountFields>(items: T[]): T[] {
+  return sortByActiveWeeklyViews(items).items.slice(0, 10);
+}
+
+/**
+ * Tự động ghi lượt xem về Google Sheet (GET mode: 'no-cors'):
+ * ${API_URL}?action=view&type={phim|truyen|tieuthuyet}&stt={stt}
+ * Dùng sessionStorage key `viewed_{type}_{stt}` để chống F5 spam.
+ */
+export function trackContentView(
+  contentType: RankingContentType,
+  _itemSlug: string,
+  stt?: string | number | null
+): void {
+  const apiType = CONTENT_TYPE_TO_API_TYPE[contentType];
+  sendViewTrackingPing(apiType, stt);
 }
 
 async function loadCatalogEntries(contentType: RankingContentType): Promise<CatalogEntry[]> {
@@ -97,9 +172,12 @@ async function loadCatalogEntries(contentType: RankingContentType): Promise<Cata
       const movies = await getAllBLMovies();
       return movies.map((m) => ({
         slug: m.slug,
+        stt: m.stt,
         title: (m.ten_viet || m.name || formatSlugAsTitle(m.slug)).trim(),
         cover: normalizeImageUrl(m.anh_bia || m.poster_url || m.thumb_url),
-        views: Number(m.views || 0) || 0,
+        views: m.views,
+        views_week: m.views_week,
+        views_last_week: m.views_last_week,
         subtitle: (m.ten_tieng_anh || m.ten_goc || m.original_name || '').trim() || undefined,
       }));
     }
@@ -109,9 +187,12 @@ async function loadCatalogEntries(contentType: RankingContentType): Promise<Cata
       const comics = liveComics.length > 0 ? liveComics : getAllComics();
       return comics.map((c) => ({
         slug: c.slug,
+        stt: c.stt,
         title: (c.ten_truyen || c.title || formatSlugAsTitle(c.slug)).trim(),
         cover: normalizeImageUrl(c.anh_bia || c.cover),
-        views: Number(c.views || 0) || 0,
+        views: c.views,
+        views_week: c.views_week,
+        views_last_week: c.views_last_week,
         subtitle: (c.tac_gia || c.author || '').trim() || undefined,
       }));
     }
@@ -120,9 +201,12 @@ async function loadCatalogEntries(contentType: RankingContentType): Promise<Cata
     const novels = liveNovels.length > 0 ? liveNovels : getAllNovels();
     return novels.map((n) => ({
       slug: n.slug,
+      stt: n.stt,
       title: (n.ten_truyen || n.title || formatSlugAsTitle(n.slug)).trim(),
       cover: normalizeImageUrl(n.anh_bia || n.cover),
-      views: Number(n.views || 0) || 0,
+      views: n.views,
+      views_week: n.views_week,
+      views_last_week: n.views_last_week,
       subtitle: (n.tac_gia || n.author || '').trim() || undefined,
     }));
   } catch {
@@ -131,8 +215,7 @@ async function loadCatalogEntries(contentType: RankingContentType): Promise<Cata
 }
 
 /**
- * 2. Lấy Bảng xếp hạng Top 10 Tuần (GET)
- * Gọi GET ${API_URL}?action=top&contentType=${contentType} và đối chiếu thêm ảnh bìa/tên từ kho dữ liệu.
+ * Lấy Bảng xếp hạng Top 10 từ dữ liệu Google Sheet (views_last_week -> views_week -> views).
  */
 export async function fetchWeeklyTop10(
   contentType: RankingContentType,
@@ -144,148 +227,32 @@ export async function fetchWeeklyTop10(
   }
 
   const catalog = await loadCatalogEntries(contentType);
-  const catalogBySlug = new Map<string, CatalogEntry>();
-  for (const entry of catalog) {
-    catalogBySlug.set(entry.slug.toLowerCase(), entry);
-    const normalizedSlug = toSlug(entry.slug);
-    if (normalizedSlug) catalogBySlug.set(normalizedSlug, entry);
-    const titleSlug = toSlug(entry.title);
-    if (titleSlug && !catalogBySlug.has(titleSlug)) {
-      catalogBySlug.set(titleSlug, entry);
-    }
+  const { items: sorted, metric } = sortByActiveWeeklyViews(catalog);
+  const items: WeeklyTopItem[] = sorted.slice(0, 10).map((entry, idx) => ({
+    rank: idx + 1,
+    itemSlug: entry.slug,
+    title: entry.title,
+    cover: entry.cover || getFallbackCover(contentType),
+    views: entry.display_views,
+    viewsMetric: metric,
+    subtitle: entry.subtitle,
+  }));
+
+  const result: WeeklyTopResponse = { items, source: 'sheet', viewsMetric: metric };
+  if (items.length > 0) {
+    topCache.set(contentType, { timestamp: Date.now(), data: result });
   }
-
-  if (isConfiguredApiUrl(API_URL)) {
-    try {
-      const separator = API_URL.includes('?') ? '&' : '?';
-      const endpoint = `${API_URL}${separator}action=top&contentType=${encodeURIComponent(contentType)}`;
-      const res = await fetch(endpoint, { method: 'GET' });
-      if (res.ok) {
-        const data = await res.json();
-        const rawList: any[] = Array.isArray(data?.top)
-          ? data.top
-          : Array.isArray(data?.data?.top)
-          ? data.data.top
-          : Array.isArray(data)
-          ? data
-          : [];
-
-        const mapped: WeeklyTopItem[] = rawList
-          .slice(0, 10)
-          .map((raw, idx) => {
-            const rawSlug = String(
-              raw?.itemSlug ?? raw?.item_slug ?? raw?.slug ?? raw?.id ?? ''
-            ).trim();
-            if (!rawSlug) return null;
-
-            const matched =
-              catalogBySlug.get(rawSlug.toLowerCase()) ||
-              catalogBySlug.get(toSlug(rawSlug));
-
-            const rawViews = Number(
-              raw?.views ?? raw?.weeklyViews ?? raw?.weekly_views ?? raw?.view ?? raw?.count ?? 0
-            );
-
-            return {
-              rank: Number(raw?.rank) || idx + 1,
-              itemSlug: matched?.slug || rawSlug,
-              title: String(raw?.title ?? raw?.name ?? matched?.title ?? formatSlugAsTitle(rawSlug)).trim(),
-              cover:
-                normalizeImageUrl(raw?.cover || raw?.poster_url || raw?.thumb_url) ||
-                matched?.cover ||
-                getFallbackCover(contentType),
-              views: Number.isFinite(rawViews) ? rawViews : 0,
-              subtitle: matched?.subtitle,
-            } as WeeklyTopItem;
-          })
-          .filter((item): item is WeeklyTopItem => Boolean(item));
-
-        if (mapped.length > 0) {
-          const result: WeeklyTopResponse = { items: mapped, source: 'api' };
-          topCache.set(contentType, { timestamp: Date.now(), data: result });
-          return result;
-        }
-      }
-    } catch (err) {
-      console.warn(`[WeeklyRanking] Không thể tải Top 10 Tuần từ API (${contentType}):`, err);
-    }
-  }
-
-  // Fallback tự động từ kho dữ liệu hiện có khi chưa dán API_URL hoặc bảng tuần chưa có dữ liệu
-  const fallbackItems: WeeklyTopItem[] = [...catalog]
-    .sort((a, b) => b.views - a.views)
-    .slice(0, 10)
-    .map((entry, idx) => ({
-      rank: idx + 1,
-      itemSlug: entry.slug,
-      title: entry.title,
-      cover: entry.cover || getFallbackCover(contentType),
-      views: entry.views,
-      subtitle: entry.subtitle,
-    }));
-
-  const fallbackResult: WeeklyTopResponse = { items: fallbackItems, source: 'fallback' };
-  if (fallbackItems.length > 0) {
-    topCache.set(contentType, { timestamp: Date.now(), data: fallbackResult });
-  }
-  return fallbackResult;
+  return result;
 }
 
 /**
- * Lấy đúng Top 10 tác phẩm (đầy đủ thông tin từ kho dữ liệu) theo thứ tự Bảng xếp hạng Top 10 Tuần từ Google Sheet API
- * để hiển thị trực tiếp trên Hero Banner của Phim, Truyện tranh và Tiểu thuyết.
+ * Lấy đúng Top 10 tác phẩm (đầy đủ thông tin từ kho dữ liệu) sắp xếp theo
+ * views_last_week -> views_week -> views để hiển thị trên Hero Banner.
  */
-export async function resolveWeeklyTop10ForHero<
-  T extends { slug: string; views?: number | string }
->(contentType: RankingContentType, catalog: T[]): Promise<T[]> {
+export async function resolveWeeklyTop10ForHero<T extends { slug: string } & ViewCountFields>(
+  _contentType: RankingContentType,
+  catalog: T[]
+): Promise<T[]> {
   if (!catalog || catalog.length === 0) return [];
-
-  const bySlug = new Map<string, T>();
-  for (const item of catalog) {
-    if (!item?.slug) continue;
-    bySlug.set(item.slug.toLowerCase(), item);
-    const normalized = toSlug(item.slug);
-    if (normalized) bySlug.set(normalized, item);
-  }
-
-  try {
-    const res = await fetchWeeklyTop10(contentType);
-    const ordered: T[] = [];
-    const seen = new Set<string>();
-
-    for (const topItem of res.items) {
-      const matched =
-        bySlug.get(topItem.itemSlug.toLowerCase()) ||
-        bySlug.get(toSlug(topItem.itemSlug));
-      if (matched && !seen.has(matched.slug)) {
-        seen.add(matched.slug);
-        ordered.push({
-          ...matched,
-          views: topItem.views > 0 ? topItem.views : matched.views,
-        });
-      }
-      if (ordered.length >= 10) break;
-    }
-
-    // Nếu bảng xếp hạng tuần chưa đủ 10 mục, bổ sung thêm các tác phẩm nhiều lượt xem nhất từ Sheet
-    if (ordered.length < 10) {
-      const rest = [...catalog]
-        .filter((item) => item?.slug && !seen.has(item.slug))
-        .sort((a, b) => (Number(b.views || 0) || 0) - (Number(a.views || 0) || 0));
-      for (const item of rest) {
-        ordered.push(item);
-        if (ordered.length >= 10) break;
-      }
-    }
-
-    if (ordered.length > 0) {
-      return ordered.slice(0, 10);
-    }
-  } catch (err) {
-    console.warn(`[WeeklyRanking] Fallback Hero Top 10 (${contentType}):`, err);
-  }
-
-  return [...catalog]
-    .sort((a, b) => (Number(b.views || 0) || 0) - (Number(a.views || 0) || 0))
-    .slice(0, 10);
+  return rankTop10ByWeeklyViews(catalog);
 }

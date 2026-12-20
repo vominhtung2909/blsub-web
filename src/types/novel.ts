@@ -23,6 +23,9 @@ export interface NovelItem {
   quoteSnippet: string; // 2-line romantic / deep quote
   synopsis: string;
   views: number;
+  views_week?: number;
+  views_last_week?: number;
+  display_views?: number;
   rating: number;
   wordCount: string;
   country?: string;

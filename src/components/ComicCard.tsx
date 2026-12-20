@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Bookmark, Globe } from 'lucide-react';
 import { ComicItem } from '../types/comic';
 import { isComicBookmarked, toggleComicBookmark } from '../services/storage';
@@ -36,11 +36,19 @@ export const ComicCard: React.FC<ComicCardProps> = ({
   const statusLabel = getStoryStatusLabel(comic);
   const { label: chapterBadge, fullTitle: chapterFullTitle } = getCurrentChapterLabel(comic);
 
-  const rawCover = comic.anh_bia || comic.cover;
-  const coverUrl = normalizeImageUrl(rawCover);
+  const rawCover = String(comic.anh_bia || comic.cover || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  const normalizedCover = rawCover ? normalizeImageUrl(rawCover).trim() : '';
+  const fallbackCover = 'https://placehold.co/300x450/121624/ff6b9d?text=BLSub+Comic';
+  const coverUrl = normalizedCover || fallbackCover;
   const displayTitle = (comic.ten_truyen || comic.title || '').trim();
   const displayAuthor = (comic.tac_gia || comic.author || 'Đang cập nhật').trim();
   const displayCountry = (comic.quoc_gia || comic.country || 'Đang cập nhật').trim();
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [coverUrl]);
 
   return (
     <div
@@ -59,6 +67,7 @@ export const ComicCard: React.FC<ComicCardProps> = ({
         )}
 
         <img
+          key={coverUrl}
           src={coverUrl}
           alt={`${displayTitle}${comic.genres?.length ? ` – Truyện tranh BL ${comic.genres.slice(0, 2).join(', ')}` : ' – Truyện tranh BL'}`}
           width={300}
@@ -71,7 +80,9 @@ export const ComicCard: React.FC<ComicCardProps> = ({
             imgLoaded ? 'opacity-100' : 'opacity-0'
           }`}
           onError={(e) => {
-            e.currentTarget.src = 'https://placehold.co/300x450/121624/ff6b9d?text=BLSub+Comic';
+            if (e.currentTarget.dataset.fallbackApplied === '1') return;
+            e.currentTarget.dataset.fallbackApplied = '1';
+            e.currentTarget.src = fallbackCover;
             setImgLoaded(true);
           }}
         />

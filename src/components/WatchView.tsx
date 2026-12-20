@@ -200,19 +200,13 @@ export const WatchView: React.FC<WatchViewProps> = ({
     }
   }, [initialEpisodeSlug]);
 
-  // Trigger Google Apps Script view counter API automatically when viewing movie (session deduplicated)
+  // Trigger Google Apps Script view counter API automatically when viewing movie (GET no-cors, sessionStorage key: viewed_phim_{stt})
   useEffect(() => {
-    if (movie?.slug) {
-      trackContentView('movie', movie.slug);
+    const targetStt = movie?.stt;
+    if (targetStt !== undefined && targetStt !== null && String(targetStt).trim() !== '') {
+      trackContentView('movie', movie?.slug || '', targetStt);
     }
-    const targetStt = movie?.stt || movie?.id;
-    if (targetStt) {
-      const pingUrl = `https://script.google.com/macros/s/AKfycbwD4_SE3TS07NXkz914wAK_pUhpseu37PK-pcnlxi04ee1AJsVErc5_4o7FdiVNm_jL/exec?stt=${encodeURIComponent(String(targetStt))}`;
-      fetch(pingUrl, { mode: 'no-cors' }).catch((err) => {
-        console.warn('View counter ping warning:', err);
-      });
-    }
-  }, [movie?.slug, movie?.stt, movie?.id]);
+  }, [movie?.slug, movie?.stt]);
 
   // Adjust server index if current selected server has no episodes
   useEffect(() => {

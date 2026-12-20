@@ -124,7 +124,12 @@ export const ComicRow: React.FC<ComicRowProps> = ({
         >
           {comics.map((comic) => {
             const isSaved = isComicBookmarked(comic.slug);
-            const coverUrl = normalizeImageUrl(comic.anh_bia || comic.cover);
+            const rawCover = String(comic.anh_bia || comic.cover || '')
+              .replace(/[\u200B-\u200D\uFEFF]/g, '')
+              .trim();
+            const coverUrl = rawCover
+              ? normalizeImageUrl(rawCover).trim()
+              : 'https://placehold.co/400x560/0d122b/ffffff?text=BLSUB.top+Comic';
             const displayTitle = comic.ten_truyen || comic.title;
             const displayAuthor = comic.tac_gia || comic.author || 'Đang cập nhật';
             const isCompleted =
@@ -148,7 +153,10 @@ export const ComicRow: React.FC<ComicRowProps> = ({
                   className="w-full h-full object-cover transition-transform duration-500 group-hover/card:scale-105"
                   referrerPolicy="no-referrer"
                   onError={(e) => {
-                    (e.target as HTMLImageElement).src =
+                    const img = e.currentTarget;
+                    if (img.dataset.fallbackApplied === '1') return;
+                    img.dataset.fallbackApplied = '1';
+                    img.src =
                       'https://placehold.co/400x560/0d122b/ffffff?text=BLSUB.top+Comic';
                   }}
                 />

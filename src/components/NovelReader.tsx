@@ -549,12 +549,13 @@ export const NovelReader: React.FC<NovelReaderProps> = ({
   const hasPrev = currentChapterIndex > 0;
   const hasNext = currentChapterIndex !== -1 && currentChapterIndex < chapters.length - 1;
 
-  // Tự động cộng 1 lượt xem (sessionStorage chống F5 spam)
+  // Tự động ghi lượt xem về Google Sheet (GET no-cors, sessionStorage key: viewed_tieuthuyet_{stt})
   useEffect(() => {
-    if (novel?.slug) {
-      trackContentView('novel', novel.slug);
+    const targetStt = novelData?.stt || novel?.stt;
+    if (targetStt !== undefined && targetStt !== null && String(targetStt).trim() !== '') {
+      trackContentView('novel', novel?.slug || '', targetStt);
     }
-  }, [novel?.slug]);
+  }, [novel?.slug, novel?.stt, novelData?.stt]);
 
   // Save reading progress to local storage & track read status
   useEffect(() => {

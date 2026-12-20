@@ -28,7 +28,12 @@ import {
 import { fetchLiveComicChapter } from '../services/comicService';
 import { updateSEO, resetDefaultSEO } from '../services/seo';
 import { trackContentView } from '../services/weeklyRankingService';
-import { buildChapterSlug } from '../utils/slug';
+import {
+  buildChapterSlug,
+  cleanChapterTitle,
+  compareChaptersByNumber,
+  extractRealChapterNumber,
+} from '../utils/slug';
 import { CommentSection } from './CommentSection';
 
 export interface ComicReaderProps {
@@ -98,10 +103,12 @@ const ComicWebtoonPage: React.FC<{
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
           onLoad={() => setIsLoaded(true)}
           onError={() => setHasError(true)}
           style={{ width: '100%', display: 'block' }}
-          className={`w-full h-auto block p-0 m-0 border-0 align-top leading-none transition-opacity duration-200 ${
+          className={`w-full h-auto block p-0 m-0 border-0 align-top leading-none select-none transition-opacity duration-200 ${
             isLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />
@@ -137,15 +144,15 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
   }, [comic]);
 
   const rawChapters = comicData.chapters || comic.chapters || [];
-  // Ensure ascending order: Chap 1 -> Chap 2 -> ...
+  // Ensure ascending natural numeric order by real chapter number
   const chapters = useMemo(() => {
-    return [...rawChapters].sort((a, b) => a.chapterNumber - b.chapterNumber);
+    return [...rawChapters].sort(compareChaptersByNumber);
   }, [rawChapters]);
 
   const defaultChapterNum =
-    typeof initialChapterNumber === 'number' && initialChapterNumber > 0
+    typeof initialChapterNumber === 'number' && initialChapterNumber >= 0
       ? initialChapterNumber
-      : typeof chapter?.chapterNumber === 'number' && chapter.chapterNumber > 0
+      : typeof chapter?.chapterNumber === 'number' && chapter.chapterNumber >= 0
       ? chapter.chapterNumber
       : chapters.length > 0
       ? chapters[0].chapterNumber
@@ -167,7 +174,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
     const q = quickChapterFilter.trim().toLowerCase();
     return chapters.filter(
       (ch) =>
-        ch.title.toLowerCase().includes(q) ||
+        (cleanChapterTitle(ch.title) || ch.title).toLowerCase().includes(q) ||
         ch.chapterNumber.toString().includes(q)
     );
   }, [chapters, quickChapterFilter]);
@@ -210,6 +217,11 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
     chapters.find((c) => c.chapterNumber === currentChapterNum) ||
     (chapter?.chapterNumber === currentChapterNum ? chapter : undefined);
   const currentChapterIndex = chapters.findIndex((c) => c.chapterNumber === currentChapterNum);
+  const activeChapterNum = currentChapter?.chapterNumber ?? currentChapterNum;
+  const activeChapterTitle =
+    cleanChapterTitle(currentChapter?.title) || `Chương ${activeChapterNum}`;
+  const activeChapterShortNum =
+    extractRealChapterNumber(activeChapterTitle) ?? activeChapterNum;
 
   const [livePages, setLivePages] = useState<string[]>([]);
   const [isPagesLoading, setIsPagesLoading] = useState(true);
@@ -256,7 +268,9 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
           setLivePages(res.chapter.pages);
           setEmptyNotice(null);
         } else {
-          setEmptyNotice(`${res.chapter.title} hiện chưa có hình ảnh trong dữ liệu.`);
+          setEmptyNotice(
+            `${cleanChapterTitle(res.chapter.title) || `Chương ${res.chapter.chapterNumber}`} hiện chưa có hình ảnh trong dữ liệu.`
+          );
         }
       })
       .catch((err) => {
@@ -277,33 +291,34 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
   const hasPrev = currentChapterIndex > 0;
   const hasNext = currentChapterIndex !== -1 && currentChapterIndex < chapters.length - 1;
 
-  // Tự động cộng 1 lượt xem (sessionStorage chống F5 spam)
+  // Tự động ghi lượt xem về Google Sheet (GET no-cors, sessionStorage key: viewed_truyen_{stt})
   useEffect(() => {
-    if (comic?.slug) {
-      trackContentView('comic', comic.slug);
+    const targetStt = comicData?.stt || comic?.stt;
+    if (targetStt !== undefined && targetStt !== null && String(targetStt).trim() !== '') {
+      trackContentView('comic', comic?.slug || '', targetStt);
     }
-  }, [comic?.slug]);
+  }, [comic?.slug, comic?.stt, comicData?.stt]);
 
   // Save reading progress to local storage & track recent history
   useEffect(() => {
-    saveComicProgress(comic.slug, currentChapterNum);
+    saveComicProgress(comic.slug, activeChapterNum);
     saveRecentReading({
       slug: comic.slug,
       type: 'comic',
       title: comic.title,
       cover: comic.cover,
-      chapterNumber: currentChapterNum,
-      chapterTitle: currentChapter?.title || `Chương ${currentChapterNum}`,
+      chapterNumber: activeChapterNum,
+      chapterTitle: activeChapterTitle,
       totalChapters: comic.totalChapters || chapters.length,
     });
-    markChapterAsRead(comic.slug, currentChapterNum);
-  }, [comic.slug, currentChapterNum, comic.title, comic.cover, comic.totalChapters, chapters.length, currentChapter?.title]);
+    markChapterAsRead(comic.slug, activeChapterNum);
+  }, [comic.slug, activeChapterNum, comic.title, comic.cover, comic.totalChapters, chapters.length, activeChapterTitle]);
 
   // Dynamic SEO Title: "[Tên Truyện] - [Tên Chương] | BLSUB.top"
   useEffect(() => {
     const displayTitle = comicData?.title || comic?.title;
     if (displayTitle) {
-      const chapLabel = currentChapter?.title || `Chương ${currentChapterNum}`;
+      const chapLabel = activeChapterTitle;
       const pageTitle = `${displayTitle} - ${chapLabel} | BLSUB.top`;
       updateSEO({
         title: pageTitle,
@@ -315,7 +330,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
     return () => {
       resetDefaultSEO();
     };
-  }, [comicData?.title, comicData?.cover, comic?.title, comic?.cover, currentChapter?.title, currentChapterNum]);
+  }, [comicData?.title, comicData?.cover, comic?.title, comic?.cover, activeChapterTitle, activeChapterNum]);
 
   // Scroll listener for progress and floating bar visibility
   useEffect(() => {
@@ -427,7 +442,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
               onClick={() => setIsQuickSelectOpen(!isQuickSelectOpen)}
               className="text-[10px] sm:text-[11px] text-cyan-300 hover:text-cyan-200 font-semibold truncate flex items-center gap-1 cursor-pointer"
             >
-              <span>{currentChapter ? currentChapter.title : `Chương ${currentChapterNum}`}</span>
+              <span>{activeChapterTitle}</span>
               <ChevronDown className="w-3 h-3 text-slate-400" />
             </button>
           </div>
@@ -455,7 +470,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
             title="Mở popup chọn chương nhanh"
           >
             <List className="w-3 h-3 text-cyan-400" />
-            <span className="text-[11px]">Chap {currentChapterNum}</span>
+            <span className="text-[11px]">Chap {activeChapterShortNum}</span>
           </button>
 
           <button
@@ -501,19 +516,16 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
       <main className={`w-full ${getContainerMaxWidth()} transition-all duration-300 flex flex-col items-center px-0 sm:px-3`}>
         {/* Chapter Header Card */}
         <div className="w-full bg-[#0a0f28]/90 border border-cyan-500/20 rounded-none sm:rounded-2xl p-4 my-2 sm:my-4 text-center shadow-lg">
-          <span className="text-[11px] uppercase tracking-widest font-mono text-cyan-400 font-bold">
-            WEBTOON READER MODE
-          </span>
-          <h2 className="text-base sm:text-xl font-black text-white mt-1">
-            {currentChapter?.title || `Chương ${currentChapterNum}`}
+          <h2 className="text-base sm:text-xl font-black text-white">
+            {activeChapterTitle}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Dải dọc liên tục không ngắt quãng • {pages.length} trang
-          </p>
         </div>
 
         {/* Continuous Webtoon Images - Zero Gap Vertical Strip */}
-        <div className="w-full flex flex-col items-center gap-0 p-0 m-0 border-0 leading-none text-[0px] shadow-2xl shadow-black/90 rounded-none sm:rounded-2xl overflow-hidden bg-[#121212]">
+        <div
+          data-protect-images="true"
+          className="comic-reader-protected w-full flex flex-col items-center gap-0 p-0 m-0 border-0 leading-none text-[0px] shadow-2xl shadow-black/90 rounded-none sm:rounded-2xl overflow-hidden bg-[#121212]"
+        >
           {isPagesLoading ? (
             <div
               className="w-full flex flex-col items-center justify-center p-12 gap-3 text-base leading-normal"
@@ -566,45 +578,42 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
         </div>
 
         {/* End of Chapter Navigation Box */}
-        <div className="w-full bg-[#0a0f28]/90 border border-purple-500/30 rounded-none sm:rounded-2xl p-5 sm:p-6 mt-6 sm:mt-8 mb-6 text-center shadow-xl space-y-4">
-          <p className="text-xs text-cyan-300 uppercase tracking-widest font-bold">
-            ĐÃ HOÀN THÀNH {currentChapter?.title || `CHƯƠNG ${currentChapterNum}`}
-          </p>
+        <div className="w-full bg-[#0a0f28]/90 border border-purple-500/30 rounded-none sm:rounded-2xl px-2.5 py-5 sm:p-6 mt-6 sm:mt-8 mb-6 text-center shadow-xl space-y-4">
           <h3 className="text-base sm:text-lg font-bold text-white">
             Bạn muốn đọc tiếp chương sau?
           </h3>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-3 pt-2">
             <button
               onClick={handlePrevChapter}
               disabled={!hasPrev}
-              className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-2 sm:px-5 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-0.5 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 hasPrev
                   ? 'bg-purple-950/80 hover:bg-purple-900 border border-purple-500/40 text-white'
                   : 'bg-slate-900/50 text-slate-600 border border-slate-800 cursor-not-allowed'
               }`}
             >
-              <ChevronLeft className="w-4 h-4" /> Chương trước
+              <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Chương trước
             </button>
 
             <button
               type="button"
               onClick={handleGoBack}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 hover:text-white shadow-md"
+              className="px-3 sm:px-5 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center whitespace-nowrap shrink-0 transition-all cursor-pointer bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 hover:text-white shadow-md"
             >
-              <ArrowLeft className="w-4 h-4" /> Chi tiết truyện
+              Chi tiết
             </button>
 
             <button
               onClick={handleNextChapter}
               disabled={!hasNext}
-              className={`px-6 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow-lg cursor-pointer ${
+              className={`px-2.5 sm:px-6 py-2.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-0.5 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all shadow-lg cursor-pointer ${
                 hasNext
                   ? 'btn-dammy text-white hover:scale-105 shadow-violet-900/50'
                   : 'bg-slate-900/50 text-slate-600 border border-slate-800 cursor-not-allowed'
               }`}
             >
-              Chương tiếp theo <ChevronRight className="w-4 h-4" />
+              Chương tiếp theo <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </button>
           </div>
         </div>
@@ -614,8 +623,8 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
           <CommentSection
             contentType="comic"
             itemSlug={comicData.slug || comic.slug}
-            chapterSlug={buildChapterSlug(currentChapterNum, currentChapter?.title)}
-            episodeLabel={currentChapter?.title || `Chương ${currentChapterNum}`}
+            chapterSlug={buildChapterSlug(activeChapterNum, activeChapterTitle)}
+            episodeLabel={activeChapterTitle}
           />
         </div>
       </main>
@@ -659,7 +668,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
               className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-950/90 to-indigo-950/90 hover:from-purple-900 hover:to-indigo-900 border border-cyan-500/40 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer shrink-0"
             >
               <List className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Chap {currentChapterNum}</span>
+              <span>Chap {activeChapterShortNum}</span>
               <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isQuickSelectOpen ? 'rotate-180' : ''}`} />
             </button>
 
@@ -713,7 +722,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
                       }}
                       className="flex-1 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10px] font-semibold border border-white/5 transition-all text-center cursor-pointer"
                     >
-                      Chương Đầu ({chapters[0].chapterNumber})
+                      Chương Đầu ({extractRealChapterNumber(chapters[0].title) ?? chapters[0].chapterNumber})
                     </button>
                   )}
                   {chapters.length > 1 && (
@@ -725,7 +734,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
                       }}
                       className="flex-1 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10px] font-semibold border border-white/5 transition-all text-center cursor-pointer"
                     >
-                      Mới Nhất ({chapters[chapters.length - 1].chapterNumber})
+                      Mới Nhất ({extractRealChapterNumber(chapters[chapters.length - 1].title) ?? chapters[chapters.length - 1].chapterNumber})
                     </button>
                   )}
                 </div>
@@ -738,7 +747,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
                     </div>
                   ) : (
                     filteredQuickChapters.map((ch) => {
-                      const isCurrent = ch.chapterNumber === currentChapterNum;
+                      const isCurrent = ch.chapterNumber === activeChapterNum;
                       const isRead = isChapterRead(comic.slug, ch.chapterNumber);
                       return (
                         <button
@@ -758,7 +767,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
                           }`}
                         >
                           <span className="truncate pr-2">
-                            {ch.title}
+                            {cleanChapterTitle(ch.title) || `Chương ${ch.chapterNumber}`}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isRead && !isCurrent && (
@@ -848,7 +857,7 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
             {/* Chapters List */}
             <div className="flex-1 overflow-y-auto p-3 space-y-1.5 scrollbar-thin">
               {chapters.map((ch) => {
-                const isCurrent = ch.chapterNumber === currentChapterNum;
+                const isCurrent = ch.chapterNumber === activeChapterNum;
                 const isRead = isChapterRead(comic.slug, ch.chapterNumber);
                 return (
                   <button
@@ -867,20 +876,21 @@ export const ComicReader: React.FC<ComicReaderProps> = ({
                     }`}
                   >
                     <div className="truncate mr-2">
-                      <span className="text-xs font-bold block truncate">{ch.title}</span>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-[10px] text-slate-500">{ch.releasedAt}</span>
-                        {isRead && !isCurrent && (
-                          <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-medium">
-                            Đã đọc
-                          </span>
-                        )}
-                        {isCurrent && (
-                          <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-medium">
-                            Đang đọc
-                          </span>
-                        )}
-                      </div>
+                      <span className="text-xs font-bold block truncate">{cleanChapterTitle(ch.title) || `Chương ${ch.chapterNumber}`}</span>
+                      {(isRead || isCurrent) && (
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {isRead && !isCurrent && (
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-medium">
+                              Đã đọc
+                            </span>
+                          )}
+                          {isCurrent && (
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-medium">
+                              Đang đọc
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     {isCurrent && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
                   </button>
