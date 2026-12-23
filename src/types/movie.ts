@@ -85,6 +85,7 @@ export interface MovieDetail extends MovieItem {
   episodes_voe?: { title: string; Title?: string; url: string }[];
   episodes_dailymotion?: { title: string; Title?: string; url: string }[];
   episodes_x?: { title: string; Title?: string; url: string }[];
+  episodes_rumble?: { title: string; Title?: string; url: string }[];
   episodes_telegram?: { title: string; Title?: string; url: string }[];
   episodes_okru?: { title: string; Title?: string; url: string }[];
   episodes_doodstream?: { title: string; Title?: string; url: string }[];

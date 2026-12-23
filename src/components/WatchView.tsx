@@ -222,8 +222,8 @@ export const WatchView: React.FC<WatchViewProps> = ({
     }
   }, [movie, currentServerIndex]);
 
-  // Server Definitions: 0: Server 1 (X), 1: Server 2 (Telegram), 2: Server 3 (OK.ru), 3: Server 4 (DoodStream)
-  const defaultServerNames = ['Server 1', 'Server 2', 'Server 3', 'Server 4'];
+  // Server Definitions: 0: Server 1 (X), 1: Server 2 (Rumble), 2: Server 3 (Telegram), 3: Server 4 (OK.ru), 4: Server 5 (DoodStream)
+  const defaultServerNames = ['Server 1', 'Server 2', 'Server 3', 'Server 4', 'Server 5'];
 
   const servers: EpisodeServer[] = movie?.episodes || [];
   const currentServer: EpisodeServer | undefined = servers[currentServerIndex] || servers[0];
@@ -474,7 +474,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
     (movie.thumb_url && movie.thumb_url.trim()) ||
     'https://placehold.co/320x180/070a1c/38bdf8?text=Phim+BL';
 
-  const availableServerIndices = [0, 1, 2, 3].filter((sIndex) =>
+  const availableServerIndices = [0, 1, 2, 3, 4].filter((sIndex) =>
     Boolean(servers[sIndex]?.items && servers[sIndex].items.length > 0)
   );
 
@@ -556,6 +556,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
                       s1: Boolean(servers[1]?.items?.length),
                       s2: Boolean(servers[2]?.items?.length),
                       s3: Boolean(servers[3]?.items?.length),
+                      s4: Boolean(servers[4]?.items?.length),
                     }}
                   />
                 </div>
@@ -809,7 +810,7 @@ export const WatchView: React.FC<WatchViewProps> = ({
                                 : 'btn-dammy-subtle hover:btn-dammy text-slate-200'
                             }`}
                           >
-                            <span className="truncate">Server #{sIndex + 1}</span>
+                            <span className="truncate">SV #{sIndex + 1}</span>
                           </button>
                         );
                       })

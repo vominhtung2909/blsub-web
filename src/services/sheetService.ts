@@ -416,45 +416,54 @@ export function mapCsvRowToMovieDetail(
     origCombined = displayGoc;
   }
 
-  // Parse 4 servers from Google Sheet:
+  // Parse 5 servers from Google Sheet strictly by header name (no fixed column positions):
   // Server 1: episodes_x
-  // Server 2: episodes_telegram
-  // Server 3: episodes_okru
-  // Server 4: episodes_doodstream
-  const hasAnyNamedServerCol = Object.keys(row).some((k) => {
-    const lower = k.toLowerCase().trim();
-    return (
-      lower === 'episodes_x' ||
-      lower === 'episodes_telegram' ||
-      lower === 'episodes_okru' ||
-      lower === 'episodes_doodstream' ||
-      lower === 'episodes_dailymotion'
-    );
-  });
-  const rowVals = Object.values(row);
+  // Server 2: episodes_rumble
+  // Server 3: episodes_telegram
+  // Server 4: episodes_okru
+  // Server 5: episodes_doodstream
+  const rawEpX = getField([
+    'episodes_x',
+    'episodes_twitter',
+    'episodes_vip',
+    'server_x',
+    'x_vip',
+    'episodes_voe',
+    'episodes_voesx',
+    'episodes_voe_sx',
+  ]);
 
-  const rawEpX =
-    getField(['episodes_x', 'episodes_twitter', 'episodes_vip', 'server_x', 'x_vip', 'episodes_voe', 'episodes_voesx', 'episodes_voe_sx']) ||
-    (!hasAnyNamedServerCol && rowVals.length >= 14 && typeof rowVals[13] === 'string' && rowVals[13].includes('{') ? rowVals[13] : '');
+  const rawEpRumble = getField(['episodes_rumble', 'rumble', 'server_rumble']);
 
-  const rawEpTelegram =
-    getField(['episodes_telegram', 'episodes_tg', 'telegram', 'episodes_hf', 'episodes_space', 'episodes_dailymotion', 'episodes_daily', 'dailymotion']) ||
-    (!hasAnyNamedServerCol && rowVals.length >= 15 && typeof rowVals[14] === 'string' && rowVals[14].includes('{') ? rowVals[14] : '');
+  const rawEpTelegram = getField([
+    'episodes_telegram',
+    'episodes_tg',
+    'telegram',
+    'episodes_hf',
+    'episodes_space',
+    'episodes_dailymotion',
+    'episodes_daily',
+    'dailymotion',
+  ]);
 
-  const rawEpOkru =
-    getField(['episodes_okru', 'episodes_ok_ru', 'okru']) ||
-    (!hasAnyNamedServerCol && rowVals.length >= 16 && typeof rowVals[15] === 'string' && rowVals[15].includes('{') ? rowVals[15] : '');
+  const rawEpOkru = getField(['episodes_okru', 'episodes_ok_ru', 'okru']);
 
-  const rawEpDoodstream =
-    getField(['episodes_doodstream', 'episodes_dood', 'doodstream', 'dood']) ||
-    (!hasAnyNamedServerCol && rowVals.length >= 17 && typeof rowVals[16] === 'string' && rowVals[16].includes('{') ? rowVals[16] : '');
+  const rawEpDoodstream = getField(['episodes_doodstream', 'episodes_dood', 'doodstream', 'dood']);
 
   const epX = safeParseEpisodesJson(rawEpX);
+  const epRumble = safeParseEpisodesJson(rawEpRumble);
   const epTelegram = safeParseEpisodesJson(rawEpTelegram);
   const epOkru = safeParseEpisodesJson(rawEpOkru);
   const epDoodstream = safeParseEpisodesJson(rawEpDoodstream);
 
-  const maxEps = Math.max(epX.length, epTelegram.length, epOkru.length, epDoodstream.length, 1);
+  const maxEps = Math.max(
+    epX.length,
+    epRumble.length,
+    epTelegram.length,
+    epOkru.length,
+    epDoodstream.length,
+    1
+  );
   const slug = slugifyVietnamese(displayViet) || `phim-${stt}`;
 
   // Convert to EpisodeServer lists (Only actual episodes from Sheet, keeping exact label from title/Title)
@@ -470,7 +479,19 @@ export function mapCsvRowToMovieDetail(
     };
   });
 
-  const server2Items = epTelegram.map((ep, i) => {
+  const server2Items = epRumble.map((ep, i) => {
+    const label = getEpisodeLabel(ep, i);
+    return {
+      name: label,
+      title: label,
+      slug: `tap-${i + 1}`,
+      embed: ep.url,
+      url: ep.url,
+      server_type: 'rumble',
+    };
+  });
+
+  const server3Items = epTelegram.map((ep, i) => {
     const label = getEpisodeLabel(ep, i);
     return {
       name: label,
@@ -482,7 +503,7 @@ export function mapCsvRowToMovieDetail(
     };
   });
 
-  const server3Items = epOkru.map((ep, i) => {
+  const server4Items = epOkru.map((ep, i) => {
     const label = getEpisodeLabel(ep, i);
     return {
       name: label,
@@ -494,7 +515,7 @@ export function mapCsvRowToMovieDetail(
     };
   });
 
-  const server4Items = epDoodstream.map((ep, i) => {
+  const server5Items = epDoodstream.map((ep, i) => {
     const label = getEpisodeLabel(ep, i);
     return {
       name: label,
@@ -506,8 +527,8 @@ export function mapCsvRowToMovieDetail(
     };
   });
 
-  // EXACTLY 4 SERVERS IN ORDER:
-  // Server 1 (X), Server 2 (Telegram), Server 3 (OK.ru), Server 4 (DoodStream)
+  // EXACTLY 5 SERVERS IN ORDER:
+  // Server 1 (X), Server 2 (Rumble), Server 3 (Telegram), Server 4 (OK.ru), Server 5 (DoodStream)
   const episodeServers: EpisodeServer[] = [
     {
       server_name: 'Server 1',
@@ -517,21 +538,27 @@ export function mapCsvRowToMovieDetail(
     },
     {
       server_name: 'Server 2',
-      server_key: 'telegram',
-      server_type: 'server_telegram',
+      server_key: 'rumble',
+      server_type: 'server_rumble',
       items: server2Items,
     },
     {
       server_name: 'Server 3',
-      server_key: 'okru',
-      server_type: 'server_okru',
+      server_key: 'telegram',
+      server_type: 'server_telegram',
       items: server3Items,
     },
     {
       server_name: 'Server 4',
+      server_key: 'okru',
+      server_type: 'server_okru',
+      items: server4Items,
+    },
+    {
+      server_name: 'Server 5',
       server_key: 'doodstream',
       server_type: 'server_doodstream',
-      items: server4Items,
+      items: server5Items,
     },
   ];
 
@@ -616,10 +643,12 @@ export function mapCsvRowToMovieDetail(
   }
 
   // Poster badge: lấy đúng label của phần tử cuối cùng trong danh sách tập khả dụng
-  // Ưu tiên: episodes_x -> episodes_telegram -> episodes_okru -> episodes_doodstream
+  // Ưu tiên: episodes_x -> episodes_rumble -> episodes_telegram -> episodes_okru -> episodes_doodstream
   const primaryEpisodeList =
     epX.length > 0
       ? epX
+      : epRumble.length > 0
+      ? epRumble
       : epTelegram.length > 0
       ? epTelegram
       : epOkru.length > 0
@@ -706,6 +735,7 @@ export function mapCsvRowToMovieDetail(
     canh_bao_18: canh_bao_18 || undefined,
     episodes: episodeServers,
     episodes_x: epX,
+    episodes_rumble: epRumble,
     episodes_telegram: epTelegram,
     episodes_okru: epOkru,
     episodes_doodstream: epDoodstream,

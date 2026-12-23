@@ -25,7 +25,7 @@ export function formatCompletedEpisodeBadge(baseLabel: string, completed: boolea
 /**
  * Lấy nhãn tập hiển thị ở góc poster card:
  * Lấy đúng label của phần tử cuối cùng trong danh sách tập khả dụng
- * (ưu tiên: episodes_x -> episodes_telegram -> episodes_okru -> episodes_doodstream).
+ * (ưu tiên: episodes_x -> episodes_rumble -> episodes_telegram -> episodes_okru -> episodes_doodstream).
  * Nếu phim đã hoàn tất (trang_thai = Hoàn tất), hiển thị dạng "Tập 10/10".
  * Fallback sang movie.current_episode nếu đối tượng là MovieItem rút gọn.
  */
@@ -33,6 +33,7 @@ export function getPosterEpisodeBadge(movie: MovieItem | MovieDetail): string {
   const detail = movie as Partial<MovieDetail>;
   const lists = [
     detail.episodes_x,
+    detail.episodes_rumble,
     detail.episodes_telegram,
     detail.episodes_okru,
     detail.episodes_doodstream,

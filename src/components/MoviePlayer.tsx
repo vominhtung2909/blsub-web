@@ -24,13 +24,13 @@ declare global {
 }
 
 interface MoviePlayerProps {
-  serverIndex: number; // 0: Server 1 (X), 1: Server 2 (Telegram), 2: Server 3 (OK.ru), 3: Server 4 (DoodStream)
+  serverIndex: number; // 0: Server 1 (X), 1: Server 2 (Rumble), 2: Server 3 (Telegram), 3: Server 4 (OK.ru), 4: Server 5 (DoodStream)
   episode: EpisodeItem | undefined;
   episodeIndex?: number;
   movieTitle: string;
   defaultPoster?: string;
   onSelectServer?: (index: number) => void;
-  availableServers?: { s0: boolean; s1: boolean; s2: boolean; s3?: boolean };
+  availableServers?: { s0: boolean; s1: boolean; s2: boolean; s3?: boolean; s4?: boolean };
 }
 
 const SERVER1_CACHE_TTL_MS = 20 * 60 * 1000; // 20 phút
@@ -303,6 +303,28 @@ export function getDoodstreamEmbedSrc(urlOrId: string): string {
 }
 
 /**
+ * Formats Rumble embed source (supports iframe tag and https://rumble.com/embed/... URLs)
+ */
+export function getRumbleEmbedSrc(urlOrId: string): string {
+  if (!urlOrId) return '';
+  const normalized = normalizeEmbedUrl(urlOrId);
+  if (normalized) return normalized;
+
+  const clean = urlOrId.trim();
+  const candidate = clean.startsWith('//') ? `https:${clean}` : clean;
+  if (!/^https?:\/\//i.test(candidate)) {
+    return '';
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Nút Tua lùi 10s (Icon vòng cung 10)
  */
 export const Replay10Icon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
@@ -430,7 +452,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
   movieTitle,
   defaultPoster = '',
   onSelectServer,
-  availableServers = { s0: true, s1: false, s2: false, s3: false },
+  availableServers = { s0: true, s1: false, s2: false, s3: false, s4: false },
 }) => {
   // Trạng thái tải video
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -463,14 +485,18 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
 
   // Nhận diện link nhúng dùng chung (YouTube, OK.ru, DoodStream, Dailymotion, Vimeo, <iframe>...)
   const normalizedEmbedUrl = useMemo(() => normalizeEmbedUrl(episodeUrl), [episodeUrl]);
-  const isDirectArtPlayerMode = (serverIndex === 0 || serverIndex === 1) && !normalizedEmbedUrl;
+  const isDirectArtPlayerMode = (serverIndex === 0 || serverIndex === 2) && !normalizedEmbedUrl;
 
+  const rumbleEmbedSrc = useMemo(
+    () => (serverIndex === 1 ? getRumbleEmbedSrc(episodeUrl) : ''),
+    [serverIndex, episodeUrl]
+  );
   const okruEmbedSrc = useMemo(
-    () => (serverIndex === 2 ? getOkruEmbedSrc(episodeUrl) : ''),
+    () => (serverIndex === 3 ? getOkruEmbedSrc(episodeUrl) : ''),
     [serverIndex, episodeUrl]
   );
   const doodstreamEmbedSrc = useMemo(
-    () => (serverIndex === 3 ? getDoodstreamEmbedSrc(episodeUrl) : ''),
+    () => (serverIndex === 4 ? getDoodstreamEmbedSrc(episodeUrl) : ''),
     [serverIndex, episodeUrl]
   );
 
@@ -487,7 +513,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
   const splashTimerRef = useRef<any>(null);
   const requestIdRef = useRef<number>(0);
 
-  // Lưu mốc thời gian đang xem khi chuyển đổi giữa Server 1 (X) <-> Server 2 (Telegram) cùng tập
+  // Lưu mốc thời gian đang xem khi chuyển đổi giữa Server 1 (X) <-> Server 3 (Telegram) cùng tập
   const savedTimeRef = useRef<number>(0);
   const lastDirectSessionRef = useRef<{ serverIndex: number; episodeKey: string } | null>(null);
 
@@ -862,7 +888,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
   };
 
   /**
-   * Khởi tạo ArtPlayer dùng chung cho Server 1 (X) và Server 2 (Telegram / Direct Stream)
+   * Khởi tạo ArtPlayer dùng chung cho Server 1 (X) và Server 3 (Telegram / Direct Stream)
    */
   async function mountArtPlayerStream(params: {
     mode: 'server1' | 'server2';
@@ -1012,7 +1038,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
         setErrorMessage(
           mode === 'server1'
             ? 'Luồng video trên Server 1 gặp lỗi hoặc bị gián đoạn không thể phát. Vui lòng thử tải lại hoặc chuyển sang Server khác để tiếp tục xem.'
-            : 'Luồng video trên Server 2 gặp lỗi hoặc bị gián đoạn không thể phát. Vui lòng thử tải lại hoặc chuyển sang Server khác để tiếp tục xem.'
+            : 'Luồng video trên Server 3 gặp lỗi hoặc bị gián đoạn không thể phát. Vui lòng thử tải lại hoặc chuyển sang Server khác để tiếp tục xem.'
         );
         setStatus('error');
       });
@@ -1124,7 +1150,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
   }
 
   /**
-   * Vòng đời nạp video cho Server 2 (Telegram / HF Space / Direct MP4 & M3U8 + ArtPlayer)
+   * Vòng đời nạp video cho Server 3 (Telegram / HF Space / Direct MP4 & M3U8 + ArtPlayer)
    */
   async function loadVideoServer2(isCancelledFn?: () => boolean) {
     destroyCurrentArtPlayer();
@@ -1132,7 +1158,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
     if (!episodeUrl) {
       setStatus('error');
       setErrorMessage(
-        'Không tìm thấy đường dẫn phát cho tập này trên Server 2. Vui lòng chuyển sang Server khác để tiếp tục xem.'
+        'Không tìm thấy đường dẫn phát cho tập này trên Server 3. Vui lòng chuyển sang Server khác để tiếp tục xem.'
       );
       return;
     }
@@ -1158,13 +1184,13 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
     } catch (e: any) {
       if (isCancelledFn?.() || currentReq !== requestIdRef.current) return;
       setErrorMessage(
-        'Không thể tải luồng phát trên Server 2. Vui lòng thử tải lại hoặc chuyển sang Server khác để tiếp tục xem.'
+        'Không thể tải luồng phát trên Server 3. Vui lòng thử tải lại hoặc chuyển sang Server khác để tiếp tục xem.'
       );
       setStatus('error');
     }
   }
 
-  // Tải video khi chuyển server hoặc chọn tập mới (giữ mốc thời gian khi đổi Server 1 <-> Server 2 cùng tập)
+  // Tải video khi chuyển server hoặc chọn tập mới (giữ mốc thời gian khi đổi Server 1 <-> Server 3 cùng tập)
   useEffect(() => {
     let isCancelled = false;
     const abortController = new AbortController();
@@ -1173,7 +1199,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
     const isSwitchingDirectSameEpisode = Boolean(
       prevSession &&
         isDirectArtPlayerMode &&
-        (prevSession.serverIndex === 0 || prevSession.serverIndex === 1) &&
+        (prevSession.serverIndex === 0 || prevSession.serverIndex === 2) &&
         prevSession.serverIndex !== serverIndex &&
         prevSession.episodeKey &&
         prevSession.episodeKey === episodeKey
@@ -1190,7 +1216,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
     if (isDirectArtPlayerMode) {
       if (serverIndex === 0) {
         loadVideoServer1(() => isCancelled, abortController.signal);
-      } else if (serverIndex === 1) {
+      } else if (serverIndex === 2) {
         loadVideoServer2(() => isCancelled);
       }
     } else {
@@ -1201,7 +1227,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
       isCancelled = true;
       abortController.abort();
 
-      // Lưu lại vị trí đang xem trước khi hủy ArtPlayer (dùng khi chuyển Server 1 <-> Server 2 cùng tập)
+      // Lưu lại vị trí đang xem trước khi hủy ArtPlayer (dùng khi chuyển Server 1 <-> Server 3 cùng tập)
       if (isDirectArtPlayerMode) {
         const activeVideo = videoRef.current || (window.art && window.art.video) || null;
         if (
@@ -1231,12 +1257,13 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
   }, [serverIndex, episodeUrl, episodeName, episodeKey, isDirectArtPlayerMode]);
 
   // Danh sách các server khác khả dụng để hiển thị nút chuyển nhanh khi lỗi
-  const otherAvailableServerIndices = [0, 1, 2, 3].filter((idx) => {
+  const otherAvailableServerIndices = [0, 1, 2, 3, 4].filter((idx) => {
     if (idx === serverIndex) return false;
     if (idx === 0) return Boolean(availableServers.s0);
     if (idx === 1) return Boolean(availableServers.s1);
     if (idx === 2) return Boolean(availableServers.s2);
     if (idx === 3) return Boolean(availableServers.s3);
+    if (idx === 4) return Boolean(availableServers.s4);
     return false;
   });
 
@@ -1254,7 +1281,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
         isDirectArtPlayerMode && !showControls && isPlaying ? 'cursor-none' : 'cursor-default'
       }`}
     >
-      {/* ================= SERVER 1 (X) & SERVER 2 (TELEGRAM) - ARTPLAYER + CUSTOM REACT CONTROLS ================= */}
+      {/* ================= SERVER 1 (X) & SERVER 3 (TELEGRAM) - ARTPLAYER + CUSTOM REACT CONTROLS ================= */}
       {isDirectArtPlayerMode && (
         <div
           onClick={handleVideoAreaClick}
@@ -1319,7 +1346,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
             </div>
           )}
 
-          {/* TRẠNG THÁI 2: LỖI HOẶC TẬP KHÔNG KHẢ DỤNG TRÊN SERVER 1 / SERVER 2 */}
+          {/* TRẠNG THÁI 2: LỖI HOẶC TẬP KHÔNG KHẢ DỤNG TRÊN SERVER 1 / SERVER 3 */}
           {status === 'error' && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -1540,8 +1567,8 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
         </div>
       )}
 
-      {/* ================= SERVER 1 / SERVER 2 EMBED (YOUTUBE, VIMEO, DAILYMOTION...) ================= */}
-      {(serverIndex === 0 || serverIndex === 1) && normalizedEmbedUrl && (
+      {/* ================= SERVER 1 / SERVER 3 EMBED (YOUTUBE, VIMEO, DAILYMOTION...) ================= */}
+      {(serverIndex === 0 || serverIndex === 2) && normalizedEmbedUrl && (
         <iframe
           id={`video-player-server${serverIndex + 1}-embed`}
           key={`embed_${serverIndex}_${episode?.slug}_${normalizedEmbedUrl}`}
@@ -1557,21 +1584,22 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
         />
       )}
 
-      {/* ================= SERVER 3 (OK.RU IFRAME) ================= */}
-      {serverIndex === 2 && (
+      {/* ================= SERVER 2 (RUMBLE IFRAME) ================= */}
+      {serverIndex === 1 && (
         <>
-          {okruEmbedSrc ? (
+          {rumbleEmbedSrc ? (
             <iframe
-              id="video-player-server3"
-              key={`server3_${episode?.slug}_${okruEmbedSrc}`}
-              src={okruEmbedSrc}
+              id="video-player-server2"
+              key={`server2_${episode?.slug}_${rumbleEmbedSrc}`}
+              src={rumbleEmbedSrc}
               width="100%"
               height="100%"
               frameBorder="0"
               allowFullScreen
-              allow="autoplay; fullscreen; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
               className="w-full h-full border-0 bg-black aspect-video rounded-2xl"
-              title={`${movieTitle} - ${episodeName || 'Server 3'}`}
+              title={`${movieTitle} - ${episodeName || 'Server 2'}`}
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full bg-black/95 p-6 text-center gap-3">
@@ -1586,13 +1614,42 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
         </>
       )}
 
-      {/* ================= SERVER 4 (DOODSTREAM IFRAME) ================= */}
+      {/* ================= SERVER 4 (OK.RU IFRAME) ================= */}
       {serverIndex === 3 && (
+        <>
+          {okruEmbedSrc ? (
+            <iframe
+              id="video-player-server4"
+              key={`server4_${episode?.slug}_${okruEmbedSrc}`}
+              src={okruEmbedSrc}
+              width="100%"
+              height="100%"
+              frameBorder="0"
+              allowFullScreen
+              allow="autoplay; fullscreen; picture-in-picture"
+              className="w-full h-full border-0 bg-black aspect-video rounded-2xl"
+              title={`${movieTitle} - ${episodeName || 'Server 4'}`}
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center h-full bg-black/95 p-6 text-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-pink-500/10 border border-pink-500/30 flex items-center justify-center text-pink-400 shrink-0 shadow-inner">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <p className="text-pink-200 text-sm sm:text-base font-medium">
+                Không thể tải, vui lòng đổi server khác
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ================= SERVER 5 (DOODSTREAM IFRAME) ================= */}
+      {serverIndex === 4 && (
         <>
           {doodstreamEmbedSrc ? (
             <iframe
-              id="video-player-server4"
-              key={`server4_${episode?.slug}_${doodstreamEmbedSrc}`}
+              id="video-player-server5"
+              key={`server5_${episode?.slug}_${doodstreamEmbedSrc}`}
               src={doodstreamEmbedSrc}
               width="100%"
               height="100%"
@@ -1601,7 +1658,7 @@ export const MoviePlayer: React.FC<MoviePlayerProps> = ({
               allowFullScreen
               allow="autoplay; fullscreen; picture-in-picture"
               className="w-full h-full border-0 bg-black aspect-video rounded-2xl"
-              title={`${movieTitle} - ${episodeName || 'Server 4'}`}
+              title={`${movieTitle} - ${episodeName || 'Server 5'}`}
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full bg-black/95 p-6 text-center gap-3">
