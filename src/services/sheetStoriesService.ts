@@ -55,7 +55,7 @@ export const SHEET_STATUSES = ['Đang phát', 'Hoàn tất'] as const;
  * Cấu trúc 11 cột đồng bộ với Google Sheets:
  * A: stt, B: ten_truyen, C: anh_bia, D: tac_gia, E: the_loai,
  * F: quoc_gia, G: trang_thai, H: noi_dung, I: link_nguon_cao,
- * J: updated_at, K: views, L: views_week, M: views_last_week
+ * J: updated_at, K: views
  */
 export interface SheetStoryRow {
   stt?: string;
@@ -69,8 +69,6 @@ export interface SheetStoryRow {
   link_nguon_cao?: string;
   updated_at?: string;
   views?: string | number;
-  views_week?: string | number;
-  views_last_week?: string | number;
   // Cột SEO mở rộng (tùy chọn, không bắt buộc trong Sheet)
   mo_ta_seo?: string;
   tu_khoa?: string;
@@ -107,13 +105,6 @@ function getRowField(row: Record<string, unknown>, keys: string[]): string {
     }
   }
   return '';
-}
-
-function parseSheetViewCount(raw: string): number {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (!digits) return 0;
-  const parsed = parseInt(digits, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
 /**
@@ -215,14 +206,15 @@ export function mapSheetRowToComic(row: SheetStoryRow, index: number): ComicItem
   const rawTheLoai = getRowField(rawRow, ['the_loai', 'genres', 'genre']);
   const genres = parseSheetGenres(rawTheLoai, 'Đam Mỹ');
 
-  // Parse real views, views_week, views_last_week from Sheet (default 0 when blank)
-  const views = parseSheetViewCount(getRowField(rawRow, ['views', 'luot_xem']));
-  const views_week = parseSheetViewCount(
-    getRowField(rawRow, ['views_week', 'view_week', 'viewsWeek', 'luot_xem_tuan'])
-  );
-  const views_last_week = parseSheetViewCount(
-    getRowField(rawRow, ['views_last_week', 'view_last_week', 'viewsLastWeek', 'luot_xem_tuan_truoc'])
-  );
+  // Parse custom views if provided in column K, otherwise calculate pleasant default
+  let views = 500000 + (index * 83127) % 1500000;
+  const rawViews = getRowField(rawRow, ['views', 'luot_xem']);
+  if (rawViews) {
+    const parsedViews = parseInt(rawViews.replace(/\D/g, ''), 10);
+    if (!isNaN(parsedViews) && parsedViews > 0) {
+      views = parsedViews;
+    }
+  }
 
   // Parse updatedAt if provided in column J (keep empty if missing so real timestamps sort first)
   const updatedAt = getRowField(rawRow, ['updated_at', 'update_at', 'ngay_cap_nhat']);
@@ -247,8 +239,6 @@ export function mapSheetRowToComic(row: SheetStoryRow, index: number): ComicItem
     genres,
     synopsis,
     views,
-    views_week,
-    views_last_week,
     rating,
     country,
     linkNguonCao,
@@ -303,14 +293,14 @@ export function mapSheetRowToNovel(row: SheetStoryRow, index: number): NovelItem
   const rawTheLoai = getRowField(rawRow, ['the_loai', 'genres', 'genre']);
   const genres = parseSheetGenres(rawTheLoai, 'Đam Mỹ');
 
-  // Parse real views, views_week, views_last_week from Sheet (default 0 when blank)
-  const views = parseSheetViewCount(getRowField(rawRow, ['views', 'luot_xem']));
-  const views_week = parseSheetViewCount(
-    getRowField(rawRow, ['views_week', 'view_week', 'viewsWeek', 'luot_xem_tuan'])
-  );
-  const views_last_week = parseSheetViewCount(
-    getRowField(rawRow, ['views_last_week', 'view_last_week', 'viewsLastWeek', 'luot_xem_tuan_truoc'])
-  );
+  let views = 380000 + (index * 72149) % 1300000;
+  const rawViews = getRowField(rawRow, ['views', 'luot_xem']);
+  if (rawViews) {
+    const parsedViews = parseInt(rawViews.replace(/\D/g, ''), 10);
+    if (!isNaN(parsedViews) && parsedViews > 0) {
+      views = parsedViews;
+    }
+  }
 
   const updatedAt = getRowField(rawRow, ['updated_at', 'update_at', 'ngay_cap_nhat']);
   const moTaSeo = getRowField(rawRow, ['mo_ta_seo', 'seo_description', 'review_seo']);
@@ -340,8 +330,6 @@ export function mapSheetRowToNovel(row: SheetStoryRow, index: number): NovelItem
     quoteSnippet: cleanSnippet,
     synopsis,
     views,
-    views_week,
-    views_last_week,
     rating,
     wordCount: '120.000 chữ',
     country,

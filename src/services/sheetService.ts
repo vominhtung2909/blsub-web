@@ -2,12 +2,12 @@ import Papa from 'papaparse';
 import { MovieDetail, CategoryOption, EpisodeServer, SubtitleItem } from '../types/movie';
 import { toSlug } from '../utils/slug';
 import { normalizeImageUrl } from './imageUtils';
-import { API_URL, sendViewTrackingPing } from '../config/appsScriptApi';
 
 export const GOOGLE_SHEET_CSV_URL =
   'https://docs.google.com/spreadsheets/d/e/2PACX-1vSGo-5Icf_04efclMe9DXReh3AXZo_eTzo8ksVpCIM6K4F3Eor1Yga8wfrDKpa4p7y4oE6f2RUMfggr/pub?output=csv';
 
-export const APPS_SCRIPT_VIEW_URL = API_URL;
+export const APPS_SCRIPT_VIEW_URL =
+  'https://script.google.com/macros/s/AKfycbwD4_SE3TS07NXkz914wAK_pUhpseu37PK-pcnlxi04ee1AJsVErc5_4o7FdiVNm_jL/exec';
 
 const DEFAULT_POSTER =
   'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80';
@@ -27,10 +27,18 @@ export function slugifyVietnamese(str: string): string {
 }
 
 /**
- * Trigger background view increment on Google Apps Script (GET no-cors, sessionStorage deduplicated)
+ * Trigger background view increment on Google Apps Script
  */
 export function triggerMovieViewIncrement(stt: string | number | undefined): void {
-  sendViewTrackingPing('phim', stt);
+  if (!stt) return;
+  try {
+    const url = `${APPS_SCRIPT_VIEW_URL}?stt=${encodeURIComponent(String(stt))}`;
+    fetch(url, { mode: 'no-cors' }).catch((err) => {
+      console.warn('Apps Script View increment ping warning:', err);
+    });
+  } catch (err) {
+    console.warn('triggerMovieViewIncrement error:', err);
+  }
 }
 
 export function getEpisodeLabel(ep: any, fallbackIndex?: number): string {
@@ -362,25 +370,8 @@ export function mapCsvRowToMovieDetail(
     'date_updated',
   ]) || 'Vừa cập nhật';
   
-  const parseViewNumber = (raw: string): number => {
-    const digits = raw.replace(/[^0-9]/g, '');
-    if (!digits) return 0;
-    const parsed = parseInt(digits, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  };
-  const views = parseViewNumber(getField(['views', 'luot_xem', 'Lượt xem']));
-  const views_week = parseViewNumber(
-    getField(['views_week', 'view_week', 'viewsWeek', 'luot_xem_tuan', 'Lượt xem tuần'])
-  );
-  const views_last_week = parseViewNumber(
-    getField([
-      'views_last_week',
-      'view_last_week',
-      'viewsLastWeek',
-      'luot_xem_tuan_truoc',
-      'Lượt xem tuần trước',
-    ])
-  );
+  const rawViews = getField(['views', 'luot_xem', 'Lượt xem']).replace(/[^0-9]/g, '');
+  const views = rawViews ? parseInt(rawViews, 10) : 0;
 
   // Title sanitization & fallbacks
   let displayViet = ten_viet;
@@ -683,8 +674,6 @@ export function mapCsvRowToMovieDetail(
     genres,
     updated_at,
     views,
-    views_week,
-    views_last_week,
     original_name: origCombined,
     thumb_url: anh_bia,
     poster_url: anh_bia,

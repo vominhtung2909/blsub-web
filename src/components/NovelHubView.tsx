@@ -8,10 +8,7 @@ import { StoryHeroBanner } from './StoryHeroBanner';
 import { StoryFilterBar } from './StoryFilterBar';
 import { Pagination } from './Pagination';
 import { CosmicOrbitSection } from './CosmicOrbitSection';
-import {
-  rankTop10ByWeeklyViews,
-  resolveWeeklyTop10ForHero,
-} from '../services/weeklyRankingService';
+import { resolveWeeklyTop10ForHero } from '../services/weeklyRankingService';
 import { toSlug } from '../utils/slug';
 import {
   extractUniqueStoryCountries,
@@ -119,9 +116,11 @@ export const NovelHubView: React.FC<NovelHubViewProps> = ({
     else setLocalSortBy(sb);
   };
 
-  // Top 10 Hero Novels (xếp theo views_last_week -> views_week -> views từ Google Sheet)
+  // Top 10 Hero Novels (ưu tiên lấy từ Bảng xếp hạng Top 10 Tuần của Google Sheet API)
   const fallbackHeroNovels = useMemo(() => {
-    return rankTop10ByWeeklyViews(novels);
+    return [...novels]
+      .sort((a, b) => (b.views || 0) - (a.views || 0))
+      .slice(0, 10);
   }, [novels]);
 
   const [weeklyHeroNovels, setWeeklyHeroNovels] = useState<NovelItem[]>([]);
@@ -424,6 +423,16 @@ export const NovelHubView: React.FC<NovelHubViewProps> = ({
               </button>
             </div>
           )}
+        </section>
+
+        {/* Đoạn giới thiệu biên tập SEO cho trang danh mục Tiểu Thuyết Đam Mỹ */}
+        <section className="px-3.5 sm:px-6 lg:px-8 xl:px-12 2xl:px-16">
+          <div className="rounded-2xl bg-[#090d24]/60 border border-pink-500/20 p-4 sm:p-5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">
+              Đọc tiểu thuyết đam mỹ &amp; truyện chữ BL trọn bộ tại BLSub.top
+            </h3>
+            <p>{HUB_SEO_INTROS.novels}</p>
+          </div>
         </section>
 
         {/* 4. KẾT NỐI CÙNG BLSUB (Giống trang chủ phim) */}

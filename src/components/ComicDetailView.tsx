@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   BookOpen,
+  Calendar,
   Layers,
   ArrowLeft,
   Search,
@@ -24,7 +25,7 @@ import { buildDetailFaqs, isAdultContent } from '../data/seoContent';
 import { SeoBreadcrumb } from './SeoBreadcrumb';
 import { AdultWarningBanner, DetailSeoEnhancements } from './DetailSeoEnhancements';
 import { ComicCard } from './ComicCard';
-import { cleanChapterTitle, compareChaptersByNumber, toSlug } from '../utils/slug';
+import { toSlug } from '../utils/slug';
 
 interface ComicDetailViewProps {
   comic?: ComicItem | null;
@@ -164,25 +165,17 @@ export const ComicDetailView: React.FC<ComicDetailViewProps> = ({
 
   const lastProgress = getComicProgress(comic.slug);
   const chapters = remoteChapters;
-  const sortedChaptersAsc = [...chapters].sort(compareChaptersByNumber);
+  const sortedChaptersAsc = [...chapters].sort((a, b) => a.chapterNumber - b.chapterNumber);
   const firstChapter = sortedChaptersAsc.length > 0 ? sortedChaptersAsc[0] : null;
   const firstChapterNum = firstChapter ? firstChapter.chapterNumber : 1;
-  const lastProgressChapter =
-    typeof lastProgress === 'number'
-      ? sortedChaptersAsc.find((ch) => ch.chapterNumber === lastProgress)
-      : undefined;
-  const hasLastProgressChapter = Boolean(lastProgressChapter);
+  const hasLastProgressChapter = Boolean(
+    lastProgress && chapters.some((ch) => ch.chapterNumber === lastProgress)
+  );
 
-  // Default ascending: natural numeric sort (Chap 0 -> Chap 1 -> Chap 1.5 -> Chap 2 -> ...)
+  // Default ascending: Chap 0 -> Chap 1 -> Chap 2 -> ...
   const filteredChapters = chapters
-    .filter((ch) =>
-      (cleanChapterTitle(ch.title) || ch.title)
-        .toLowerCase()
-        .includes(searchChapter.toLowerCase())
-    )
-    .sort((a, b) =>
-      isReversed ? compareChaptersByNumber(b, a) : compareChaptersByNumber(a, b)
-    );
+    .filter((ch) => ch.title.toLowerCase().includes(searchChapter.toLowerCase()))
+    .sort((a, b) => (isReversed ? b.chapterNumber - a.chapterNumber : a.chapterNumber - b.chapterNumber));
 
   // Compute related comics (same author first, then same genre) when not passed in props
   const computedRelatedComics: ComicItem[] =
@@ -363,20 +356,18 @@ export const ComicDetailView: React.FC<ComicDetailViewProps> = ({
                 {isChaptersLoading
                   ? 'Đang tải chương...'
                   : firstChapter
-                  ? `Đọc từ đầu (${cleanChapterTitle(firstChapter.title) || `Chương ${firstChapterNum}`})`
+                  ? `Đọc từ đầu (${firstChapter.title})`
                   : 'Chưa có chương'}
               </span>
             </button>
 
-            {hasLastProgressChapter && typeof lastProgress === 'number' && (
+            {hasLastProgressChapter && lastProgress && (
               <button
                 onClick={() => onReadChapter && onReadChapter(lastProgress)}
                 className="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-cyan-900/50 hover:scale-[1.01] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
-                <span className="truncate">
-                  Đọc tiếp ({lastProgressChapter ? cleanChapterTitle(lastProgressChapter.title) || `Chương ${lastProgress}` : `Chương ${lastProgress}`})
-                </span>
+                <span className="truncate">Đọc tiếp (Chương {lastProgress})</span>
               </button>
             )}
 
@@ -384,10 +375,9 @@ export const ComicDetailView: React.FC<ComicDetailViewProps> = ({
               type="button"
               onClick={() => {
                 const latestTitle =
-                  sortedChaptersAsc.length > 0
-                    ? cleanChapterTitle(sortedChaptersAsc[sortedChaptersAsc.length - 1].title) ||
-                      `Chương ${sortedChaptersAsc[sortedChaptersAsc.length - 1].chapterNumber}`
-                    : cleanChapterTitle(comic.latestChapter) || 'Đang cập nhật';
+                  chapters.length > 0
+                    ? chapters[chapters.length - 1].title
+                    : comic.latestChapter || 'Đang cập nhật';
                 const nextState = toggleComicBookmark({
                   id: comic.id,
                   slug: comic.slug,
@@ -485,7 +475,10 @@ export const ComicDetailView: React.FC<ComicDetailViewProps> = ({
               >
                 <div className="truncate mr-2">
                   <span className="text-xs sm:text-[13px] font-bold text-slate-200 group-hover:text-cyan-300 block truncate">
-                    {cleanChapterTitle(ch.title) || `Chương ${ch.chapterNumber}`}
+                    {ch.title}
+                  </span>
+                  <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                    <Calendar className="w-3 h-3" /> {ch.releasedAt}
                   </span>
                 </div>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/20 group-hover:bg-cyan-500 group-hover:text-black transition-all shrink-0">

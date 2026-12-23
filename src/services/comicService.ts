@@ -5,9 +5,8 @@ import {
   mapApiStoryToComic,
 } from './blApiService';
 import { fetchComicsFromGoogleSheet } from './sheetStoriesService';
-import { parseUpdateTimestamp, slugifyVietnamese } from './sheetService';
-import { sortStoriesByLatestChapter } from '../utils/storyHelpers';
-import { cleanChapterTitle, extractRealChapterNumber } from '../utils/slug';
+import { slugifyVietnamese } from './sheetService';
+import { sortStoriesByLatestUpdated } from '../utils/storyHelpers';
 
 export { BASE_API_URL };
 
@@ -21,23 +20,11 @@ export const COMIC_IMG_PROXY_BASE_URL =
 export interface RemoteComicChapterRaw {
   title?: string;
   images?: string[];
-  created_at?: string;
-  updated_at?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  released_at?: string;
-  published_at?: string;
 }
 
 export interface RemoteComicRecord {
   ten_truyen?: string;
   url?: string;
-  last_chapter_at?: string;
-  lastChapterAt?: string;
-  updated_at?: string;
-  updatedAt?: string;
-  created_at?: string;
-  createdAt?: string;
   chapters?: RemoteComicChapterRaw[];
 }
 
@@ -200,9 +187,7 @@ export function matchRemoteComicRecord(
 }
 
 /**
- * Map raw chapters from comics_chapters.json into ComicChapter[] with proxy image URLs,
- * using the REAL numeric chapter number extracted from the title (supports integers & decimals)
- * and sorted ascending in natural numeric order.
+ * Map raw chapters from comics_chapters.json into ComicChapter[] with proxy image URLs.
  */
 export function mapRemoteChaptersToComicChapters(
   slug: string,
@@ -210,63 +195,19 @@ export function mapRemoteChaptersToComicChapters(
 ): ComicChapter[] {
   const rawChapters = Array.isArray(record?.chapters) ? record.chapters : [];
 
-  const entries = rawChapters.map((rawCh, originalIndex) => {
-    const rawTitle = cleanChapterTitle(rawCh?.title);
-    const extractedNumber = extractRealChapterNumber(rawTitle);
+  return rawChapters.map((rawCh, index) => {
+    const chapterNumber = index + 1;
+    const title = String(rawCh?.title || '').trim() || `Chương ${chapterNumber}`;
     const pages = Array.isArray(rawCh?.images)
       ? rawCh.images.map((fileId) => buildComicImageUrl(fileId)).filter(Boolean)
       : [];
 
     return {
-      rawTitle,
-      extractedNumber,
-      originalIndex,
-      pages,
-      created_at: rawCh?.created_at,
-      updated_at: rawCh?.updated_at,
-      createdAt: rawCh?.createdAt,
-      updatedAt: rawCh?.updatedAt,
-      released_at: rawCh?.released_at,
-      published_at: rawCh?.published_at,
-    };
-  });
-
-  // Sắp xếp tăng dần theo SỐ CHƯƠNG THỰC (hỗ trợ cả số thập phân như 1.5),
-  // các chương không chứa số đẩy xuống cuối và giữ nguyên thứ tự gốc khi bằng số.
-  entries.sort((a, b) => {
-    if (a.extractedNumber !== null && b.extractedNumber !== null) {
-      if (a.extractedNumber !== b.extractedNumber) {
-        return a.extractedNumber - b.extractedNumber;
-      }
-      return a.originalIndex - b.originalIndex;
-    }
-    if (a.extractedNumber !== null && b.extractedNumber === null) return -1;
-    if (a.extractedNumber === null && b.extractedNumber !== null) return 1;
-    return a.originalIndex - b.originalIndex;
-  });
-
-  const usedIds = new Set<string>();
-
-  return entries.map((entry, sortedIndex) => {
-    const chapterNumber =
-      entry.extractedNumber !== null ? entry.extractedNumber : sortedIndex + 1;
-    const title = entry.rawTitle || `Chương ${chapterNumber}`;
-    const baseId = `${slug}-chap-${String(chapterNumber).replace(/\./g, '-')}`;
-    const uniqueId = usedIds.has(baseId) ? `${baseId}-${entry.originalIndex}` : baseId;
-    usedIds.add(uniqueId);
-
-    return {
-      id: uniqueId,
+      id: `${slug}-chap-${chapterNumber}`,
       chapterNumber,
       title,
-      releasedAt: '',
-      pages: entry.pages,
-      ...(entry.created_at ? { created_at: entry.created_at } : {}),
-      ...(entry.updated_at ? { updated_at: entry.updated_at } : {}),
-      ...(entry.createdAt ? { createdAt: entry.createdAt } : {}),
-      ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
-      ...(entry.released_at ? { released_at: entry.released_at } : {}),
-      ...(entry.published_at ? { published_at: entry.published_at } : {}),
+      releasedAt: pages.length > 0 ? `${pages.length} trang` : 'Chưa có ảnh',
+      pages,
     };
   });
 }
@@ -331,84 +272,6 @@ export function extractPagesFromContent(rawContent: unknown): string[] {
   return [];
 }
 
-function isLikelyValidCoverUrl(url?: string): boolean {
-  const clean = String(url || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
-  if (!clean || clean.includes('placehold.co')) return false;
-  if (!/^https?:\/\//i.test(clean) && !clean.startsWith('/') && !clean.startsWith('data:image/')) {
-    return false;
-  }
-  // Tránh trường hợp dòng trùng lặp trong Google Sheet nhập nhầm URL trang truyện (/manga/...) vào cột anh_bia
-  if (
-    /\/(?:manga|truyen|truyen-tranh|chapter|chap|chuong)\//i.test(clean) &&
-    !/\.(?:png|jpe?g|webp|gif|avif|bmp)(?:\?.*)?$/i.test(clean)
-  ) {
-    return false;
-  }
-  return true;
-}
-
-function mergeDuplicateComics(existing: ComicItem, incoming: ComicItem): ComicItem {
-  const existingTime = parseUpdateTimestamp(existing.updated_at || existing.updatedAt);
-  const incomingTime = parseUpdateTimestamp(incoming.updated_at || incoming.updatedAt);
-  const preferred = incomingTime > existingTime ? incoming : existing;
-  const fallback = preferred === existing ? incoming : existing;
-
-  const preferredCover = (preferred.anh_bia || preferred.cover || '').trim();
-  const fallbackCover = (fallback.anh_bia || fallback.cover || '').trim();
-  const chosenCover = isLikelyValidCoverUrl(preferredCover)
-    ? preferredCover
-    : isLikelyValidCoverUrl(fallbackCover)
-    ? fallbackCover
-    : preferredCover || fallbackCover;
-
-  return {
-    ...fallback,
-    ...preferred,
-    cover: chosenCover,
-    anh_bia: chosenCover,
-    banner: isLikelyValidCoverUrl(preferred.banner)
-      ? preferred.banner
-      : isLikelyValidCoverUrl(fallback.banner)
-      ? fallback.banner
-      : chosenCover,
-  };
-}
-
-function resolveLatestChapterAtString(
-  record: RemoteComicRecord,
-  chapters: ComicChapter[]
-): string | undefined {
-  let bestStr: string | undefined;
-  let bestTs = 0;
-
-  const candidates: Array<string | undefined> = [
-    record.last_chapter_at,
-    record.lastChapterAt,
-  ];
-  for (const ch of chapters) {
-    candidates.push(
-      ch.updated_at,
-      ch.updatedAt,
-      ch.created_at,
-      ch.createdAt,
-      ch.published_at,
-      ch.released_at
-    );
-  }
-
-  for (const raw of candidates) {
-    const clean = String(raw || '').trim();
-    if (!clean) continue;
-    const ts = parseUpdateTimestamp(clean);
-    if (ts > bestTs) {
-      bestTs = ts;
-      bestStr = clean;
-    }
-  }
-
-  return bestStr;
-}
-
 /**
  * Apply chapters from comics_chapters.json onto a ComicItem.
  */
@@ -440,7 +303,6 @@ function applyRemoteChaptersToComic(
       : comic.status === 'completed'
       ? 'Full'
       : 'Đang cập nhật';
-  const latestChapterAt = resolveLatestChapterAtString(matched.record, chapters);
 
   return {
     ...comic,
@@ -448,12 +310,6 @@ function applyRemoteChaptersToComic(
     chapters,
     totalChapters: chapters.length,
     latestChapter: latestTitle,
-    ...(latestChapterAt
-      ? {
-          last_chapter_at: latestChapterAt,
-          lastChapterAt: latestChapterAt,
-        }
-      : {}),
   };
 }
 
@@ -489,12 +345,7 @@ export async function fetchLiveComics(forceRefresh = false): Promise<ComicItem[]
 
       if (sheetComics.length > 0) {
         for (const item of sheetComics) {
-          const enriched = applyRemoteChaptersToComic(item, remoteChaptersData);
-          const existing = mergedMap.get(enriched.slug);
-          mergedMap.set(
-            enriched.slug,
-            existing ? mergeDuplicateComics(existing, enriched) : enriched
-          );
+          mergedMap.set(item.slug, applyRemoteChaptersToComic(item, remoteChaptersData));
         }
       } else {
         // Fallback duy nhất khi không tải được Google Sheet: chỉ lấy các bản ghi đích danh comic
@@ -518,7 +369,7 @@ export async function fetchLiveComics(forceRefresh = false): Promise<ComicItem[]
         }
       }
 
-      cachedLiveComics = sortStoriesByLatestChapter(Array.from(mergedMap.values()));
+      cachedLiveComics = sortStoriesByLatestUpdated(Array.from(mergedMap.values()));
       return cachedLiveComics;
     } catch (err) {
       console.warn('[ComicService] Error loading live comics:', err);
@@ -604,8 +455,8 @@ export async function fetchLiveComicChapter(
   chapterNum: number | string,
   comicHint?: ComicItem
 ): Promise<{ comic: ComicItem; chapter: ComicChapter | null; foundComic: boolean } | null> {
-  const parsed = typeof chapterNum === 'number' ? chapterNum : parseFloat(String(chapterNum));
-  const num = Number.isFinite(parsed) ? parsed : 1;
+  const parsed = typeof chapterNum === 'number' ? chapterNum : parseInt(String(chapterNum), 10);
+  const num = Number.isNaN(parsed) ? 1 : parsed;
 
   let baseComic: ComicItem | null = comicHint || getComicBySlug(slug) || null;
   if (!baseComic) {
@@ -663,7 +514,7 @@ export async function fetchLiveComicChapter(
 
   const matchedChapter =
     chapters.find((ch) => ch.chapterNumber === num) ||
-    (num < 0 && chapters.length > 0 ? chapters[0] : null);
+    (num <= 0 && chapters.length > 0 ? chapters[0] : null);
 
   return {
     comic,

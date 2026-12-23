@@ -16,9 +16,6 @@ export interface MovieItem {
   genres?: string;
   updated_at?: string;
   views?: number | string;
-  views_week?: number | string;
-  views_last_week?: number | string;
-  display_views?: number;
   original_name?: string;
   thumb_url: string;
   poster_url: string;

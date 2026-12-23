@@ -7,7 +7,6 @@ import { getAllBLMovies } from '../services/api';
 import { fetchLiveComics } from '../services/comicService';
 import { fetchLiveNovels } from '../services/novelService';
 import { parseUpdateTimestamp } from '../services/sheetService';
-import { sortByActiveWeeklyViews } from '../services/weeklyRankingService';
 import { MovieCard } from './MovieCard';
 import { ComicCard } from './ComicCard';
 import { NovelCard } from './NovelCard';
@@ -59,22 +58,13 @@ export const RankingUpdatesView: React.FC<RankingUpdatesViewProps> = ({
     ])
       .then(([mList, cList, nList]) => {
         if (!mounted) return;
-        const sortFn = <
-          T extends {
-            updated_at?: string;
-            updatedAt?: string;
-            views?: number | string;
-            views_week?: number | string;
-            views_last_week?: number | string;
-            stt?: string | number;
-          }
-        >(
+        const sortFn = <T extends { updated_at?: string; updatedAt?: string; views?: number | string }>(
           arr: T[]
-        ): T[] => {
-          if (isRanking) {
-            return sortByActiveWeeklyViews(arr).items;
-          }
+        ) => {
           return [...arr].sort((a, b) => {
+            if (isRanking) {
+              return Number(b.views || 0) - Number(a.views || 0);
+            }
             const tA = parseUpdateTimestamp(a.updated_at || a.updatedAt);
             const tB = parseUpdateTimestamp(b.updated_at || b.updatedAt);
             return tB - tA;

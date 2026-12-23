@@ -10,7 +10,6 @@ import {
   Globe,
   Tag,
   Layers,
-  Eye,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ComicItem } from '../types/comic';
@@ -23,11 +22,6 @@ import {
   getStoryStatusLabel,
   isStoryCompleted,
 } from '../utils/storyHelpers';
-import {
-  formatViewCount,
-  getItemViewsByMetric,
-  resolveActiveViewsMetric,
-} from '../services/weeklyRankingService';
 
 interface StoryHeroBannerProps {
   type: 'comic' | 'novel';
@@ -55,11 +49,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
 
   const featuredItems = items.slice(0, 10);
   const currentItem = featuredItems[currentIndex] || items[0];
-  const activeViewsMetric = resolveActiveViewsMetric(featuredItems);
-  const getItemDisplayViews = (item: ComicItem | NovelItem): number =>
-    typeof item.display_views === 'number'
-      ? item.display_views
-      : getItemViewsByMetric(item, activeViewsMetric);
 
   const isComic = type === 'comic';
   const typeLabel = isComic ? 'TRUYỆN TRANH' : 'TIỂU THUYẾT';
@@ -218,14 +207,10 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-t from-[#090d24]/90 via-transparent to-transparent" />
 
                 {/* Top-left Badge */}
-                <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 z-10">
+                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] sm:text-xs font-black btn-dammy text-white shadow-md uppercase tracking-wider">
                     <Sparkles className="w-3.5 h-3.5 fill-white" />
                     TOP {currentIndex + 1} {typeLabel} HOT TRONG TUẦN
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#090d24]/85 text-cyan-200 border border-cyan-400/35 backdrop-blur-md shadow-md shrink-0">
-                    <Eye className="w-3 h-3 text-cyan-400" />
-                    <span>{formatViewCount(getItemDisplayViews(currentItem))}</span>
                   </span>
                 </div>
 
@@ -361,10 +346,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-black btn-dammy text-white shadow-lg uppercase tracking-wider">
                     <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                     TOP {currentIndex + 1} {typeLabel} HOT TRONG TUẦN
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#090d24]/80 text-cyan-200 border border-cyan-400/40 backdrop-blur-md shadow-md">
-                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>{formatViewCount(getItemDisplayViews(currentItem))} lượt xem</span>
                   </span>
                 </div>
 
@@ -532,7 +513,7 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                   className={`absolute cursor-pointer group transition-all duration-700 ${
                     isCurrent ? 'z-30 scale-110' : 'z-20 hover:scale-125'
                   }`}
-                  title={`Top ${node.idx + 1}: ${starTitle} (${formatViewCount(getItemDisplayViews(node.item))} lượt xem)`}
+                  title={`Top ${node.idx + 1}: ${starTitle}`}
                 >
                   <div className="relative flex items-center justify-center">
                     <div
@@ -628,10 +609,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                       <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                       <span>TOP {currentIndex + 1}</span>
                     </div>
-                    <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-xl bg-[#090d24]/85 text-cyan-200 text-[10.5px] font-bold border border-cyan-400/40 backdrop-blur-md shadow-lg">
-                      <Eye className="w-3 h-3 text-cyan-400" />
-                      <span>{formatViewCount(getItemDisplayViews(currentItem))}</span>
-                    </div>
 
                     {/* Bottom Title Bar on Card */}
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 text-center">
@@ -674,7 +651,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                 <button
                   key={`bottom-strip-${item.slug}`}
                   onClick={() => handleGoTo(idx)}
-                  title={`Top ${idx + 1}: ${itemTitle} (${formatViewCount(getItemDisplayViews(item))} lượt xem)`}
                   className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
                     isActive
                       ? 'btn-dammy text-white shadow-md scale-105'

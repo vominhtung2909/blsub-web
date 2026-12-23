@@ -1,20 +1,8 @@
 import { toSlug } from './slug';
 import { parseUpdateTimestamp } from '../services/sheetService';
 
-export interface StoryChapterLike {
-  title?: string;
-  chapterNumber?: number;
-  releasedAt?: string;
-  created_at?: string;
-  updated_at?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  released_at?: string;
-  published_at?: string;
-}
-
 export interface StoryLike {
-  chapters?: StoryChapterLike[];
+  chapters?: Array<{ title?: string; chapterNumber?: number }>;
   latestChapter?: string;
   totalChapters?: number;
   status?: string;
@@ -26,10 +14,6 @@ export interface StoryLike {
   quoc_gia?: string;
   updatedAt?: string;
   updated_at?: string;
-  createdAt?: string;
-  created_at?: string;
-  lastChapterAt?: string;
-  last_chapter_at?: string;
   stt?: string | number;
 }
 
@@ -230,82 +214,6 @@ export function matchesStoryCountry(itemCountryRaw: string, selectedCountry: str
     return itemCountry.includes('khác');
   }
   return itemCountry.includes(cTarget) || cTarget.includes(itemCountry);
-}
-
-/**
- * Lấy mốc thời gian cập nhật chương mới nhất (ms):
- * Ưu tiên max(created_at, updated_at, released_at, published_at, releasedAt) trong chapters
- * và trường last_chapter_at / lastChapterAt của truyện. Trả về 0 nếu chưa có mốc thời gian chương.
- */
-export function getLatestChapterTimestamp(item: StoryLike): number {
-  let maxTs = Math.max(
-    parseUpdateTimestamp(item.last_chapter_at),
-    parseUpdateTimestamp(item.lastChapterAt)
-  );
-
-  if (Array.isArray(item.chapters) && item.chapters.length > 0) {
-    for (const ch of item.chapters) {
-      const chTs = Math.max(
-        parseUpdateTimestamp(ch?.updated_at),
-        parseUpdateTimestamp(ch?.updatedAt),
-        parseUpdateTimestamp(ch?.created_at),
-        parseUpdateTimestamp(ch?.createdAt),
-        parseUpdateTimestamp(ch?.published_at),
-        parseUpdateTimestamp(ch?.released_at),
-        parseUpdateTimestamp(ch?.releasedAt)
-      );
-      if (chTs > maxTs) {
-        maxTs = chTs;
-      }
-    }
-  }
-
-  return maxTs;
-}
-
-/**
- * So sánh 2 truyện theo THỜI GIAN CẬP NHẬT CHƯƠNG MỚI NHẤT giảm dần:
- * - Truyện có mốc thời gian chương luôn đứng trên truyện chưa có mốc thời gian chương.
- * - Khi cả 2 đều chưa có mốc thời gian chương -> fallback về updated_at / created_at của truyện, sau đó STT giảm dần.
- */
-export function compareStoriesByLatestChapter(a: StoryLike, b: StoryLike): number {
-  const chTimeA = getLatestChapterTimestamp(a);
-  const chTimeB = getLatestChapterTimestamp(b);
-
-  if (chTimeA > 0 && chTimeB > 0 && chTimeA !== chTimeB) {
-    return chTimeB - chTimeA;
-  }
-  if (chTimeA > 0 && chTimeB === 0) return -1;
-  if (chTimeB > 0 && chTimeA === 0) return 1;
-
-  const storyTimeA = Math.max(
-    parseUpdateTimestamp(a.updated_at || a.updatedAt),
-    parseUpdateTimestamp(a.created_at || a.createdAt)
-  );
-  const storyTimeB = Math.max(
-    parseUpdateTimestamp(b.updated_at || b.updatedAt),
-    parseUpdateTimestamp(b.created_at || b.createdAt)
-  );
-
-  if (storyTimeA > 0 && storyTimeB > 0 && storyTimeA !== storyTimeB) {
-    return storyTimeB - storyTimeA;
-  }
-  if (storyTimeA > 0 && storyTimeB === 0) return -1;
-  if (storyTimeB > 0 && storyTimeA === 0) return 1;
-
-  const sttA = Number(a.stt || 0);
-  const sttB = Number(b.stt || 0);
-  if (!Number.isNaN(sttA) && !Number.isNaN(sttB) && sttA !== sttB) {
-    return sttB - sttA;
-  }
-  return 0;
-}
-
-/**
- * Sắp xếp truyện tranh theo thời gian cập nhật chương mới nhất lên đầu.
- */
-export function sortStoriesByLatestChapter<T extends StoryLike>(items: T[]): T[] {
-  return [...items].sort(compareStoriesByLatestChapter);
 }
 
 /**

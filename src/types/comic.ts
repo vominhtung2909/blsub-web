@@ -4,12 +4,6 @@ export interface ComicChapter {
   title: string;
   releasedAt: string;
   pages: string[];
-  created_at?: string;
-  updated_at?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  released_at?: string;
-  published_at?: string;
 }
 
 export interface ComicItem {
@@ -28,16 +22,11 @@ export interface ComicItem {
   genres: string[];
   synopsis: string;
   views: number;
-  views_week?: number;
-  views_last_week?: number;
-  display_views?: number;
   rating: number;
   releaseYear?: number | string;
   country?: string;
   linkNguonCao?: string;
   updatedAt: string;
-  lastChapterAt?: string;
-  createdAt?: string;
   badge?: string;
   chapters?: ComicChapter[];
 
@@ -51,8 +40,6 @@ export interface ComicItem {
   noi_dung?: string;
   link_nguon_cao?: string;
   updated_at?: string;
-  created_at?: string;
-  last_chapter_at?: string;
   mo_ta_seo?: string;
   tu_khoa?: string;
   faq?: string;

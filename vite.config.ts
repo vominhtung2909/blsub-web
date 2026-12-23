@@ -134,9 +134,7 @@ function blApiProxyPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const isProd = mode === 'production';
-
+export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss(), sheetCsvProxyPlugin(), blApiProxyPlugin()],
     resolve: {
@@ -144,15 +142,6 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, '.'),
       },
     },
-    build: {
-      sourcemap: false,
-      minify: 'esbuild',
-    },
-    esbuild: isProd
-      ? {
-          drop: ['console', 'debugger'],
-        }
-      : undefined,
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},

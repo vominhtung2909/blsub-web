@@ -23,8 +23,6 @@ export interface ApiChapterRef {
   id: number;
   chapter_number: number;
   title: string;
-  created_at?: string;
-  updated_at?: string;
 }
 
 export interface ApiStoryDetail {
@@ -363,20 +361,12 @@ export function mapApiStoryToComic(story: ApiStoryItem, detail?: ApiStoryDetail 
       title: ch.title || `Chapter ${ch.chapter_number}`,
       releasedAt: 'Mới cập nhật',
       pages: [], // Populated dynamically via fetchApiChapterDetail when read
-      ...(ch.created_at ? { created_at: ch.created_at, createdAt: ch.created_at } : {}),
-      ...(ch.updated_at ? { updated_at: ch.updated_at, updatedAt: ch.updated_at } : {}),
     }));
   }
 
   const totalChapters = comicChapters ? comicChapters.length : (detail?.chapters?.length || 0);
   const latestChapRef = comicChapters && comicChapters.length > 0 ? comicChapters[comicChapters.length - 1] : null;
   const latestChapter = latestChapRef ? latestChapRef.title : (totalChapters > 0 ? `Chap ${totalChapters}` : 'Đang cập nhật');
-  const latestChapterTimestamp = comicChapters?.reduce<string | undefined>((best, ch) => {
-    const candidate = ch.updated_at || ch.created_at;
-    if (!candidate) return best;
-    if (!best) return candidate;
-    return Date.parse(candidate) > Date.parse(best) ? candidate : best;
-  }, undefined);
 
   const defaultComicCover = 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=600&auto=format&fit=crop&q=80';
   const comicCover = (story.cover_image && story.cover_image.trim()) ? story.cover_image.trim() : defaultComicCover;
@@ -401,14 +391,6 @@ export function mapApiStoryToComic(story: ApiStoryItem, detail?: ApiStoryDetail 
     releaseYear: 2024,
     country: enrichment.country || 'Trung Quốc',
     updatedAt: story.created_at ? story.created_at.split(' ')[0] : '2026-09-12',
-    created_at: story.created_at,
-    createdAt: story.created_at,
-    ...(latestChapterTimestamp
-      ? {
-          last_chapter_at: latestChapterTimestamp,
-          lastChapterAt: latestChapterTimestamp,
-        }
-      : {}),
     badge: enrichment.badge || 'BẢN ĐẸP',
     chapters: comicChapters,
   };

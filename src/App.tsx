@@ -58,10 +58,7 @@ import { SourceCodeModal } from './components/SourceCodeModal';
 import { CosmicBackground } from './components/CosmicBackground';
 import { CosmicFeaturesSection } from './components/CosmicFeaturesSection';
 import { CosmicOrbitSection } from './components/CosmicOrbitSection';
-import {
-  rankTop10ByWeeklyViews,
-  resolveWeeklyTop10ForHero,
-} from './services/weeklyRankingService';
+import { resolveWeeklyTop10ForHero } from './services/weeklyRankingService';
 import { ComicHubView } from './components/ComicHubView';
 import { ComicDetailView } from './components/ComicDetailView';
 import { ComicReader } from './components/ComicReader';
@@ -231,7 +228,7 @@ export default function App() {
     };
   }, [refreshCounters]);
 
-  // Preload Top 10 Hero movies directly from Google Sheet Phim tab (views_last_week -> views_week -> views)
+  // Preload Top 10 Weekly Hero movies from Apps Script Sheet API (fallback to top views from Sheet)
   useEffect(() => {
     let isCancelled = false;
     getAllBLMovies()
@@ -277,9 +274,9 @@ export default function App() {
         navigate(targetPath, { replace: true });
       }
 
-      // Increment view via Google Apps Script (deduplicated via sessionStorage)
-      if (detail.stt) {
-        triggerMovieViewIncrement(detail.stt);
+      // Increment view via Google Apps Script
+      if (detail.stt || detail.id) {
+        triggerMovieViewIncrement(detail.stt || detail.id);
       }
 
       // Fetch related movies with same genre as current movie
@@ -337,7 +334,7 @@ export default function App() {
           }
 
           if (heroMovies.length === 0 && res.items.length > 0) {
-            setHeroMovies(rankTop10ByWeeklyViews(res.items));
+            setHeroMovies(res.items.slice(0, 10));
           }
         }
       } catch (err) {
