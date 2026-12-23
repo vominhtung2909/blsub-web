@@ -5,6 +5,7 @@ export interface NovelChapter {
   content: string; // Full chapter text
   words: number;
   releasedAt: string;
+  updated_at?: string;
 }
 
 export interface NovelItem {
@@ -23,11 +24,17 @@ export interface NovelItem {
   quoteSnippet: string; // 2-line romantic / deep quote
   synopsis: string;
   views: number;
+  views_week?: number;
+  views_last_week?: number;
+  display_views?: number;
   rating: number;
   wordCount: string;
   country?: string;
   linkNguonCao?: string;
   updatedAt: string;
+  lastChapterAt?: string;
+  last_chapter_at?: string;
+  chaptersLoaded?: boolean;
   badge?: string;
   chapters?: NovelChapter[];
 

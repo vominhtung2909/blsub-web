@@ -2,15 +2,18 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BookOpen, X, RotateCcw } from 'lucide-react';
 import { ComicItem } from '../types/comic';
 import { getAllComics, fetchLiveComics } from '../services/comicService';
-import { parseUpdateTimestamp } from '../services/sheetService';
 import { ComicCard } from './ComicCard';
 import { StoryHeroBanner } from './StoryHeroBanner';
 import { StoryFilterBar } from './StoryFilterBar';
 import { Pagination } from './Pagination';
 import { CosmicOrbitSection } from './CosmicOrbitSection';
-import { resolveWeeklyTop10ForHero } from '../services/weeklyRankingService';
+import {
+  rankTop10ByWeeklyViews,
+  resolveWeeklyTop10ForHero,
+} from '../services/weeklyRankingService';
 import { toSlug } from '../utils/slug';
 import {
+  compareStoriesByLatestChapter,
   extractUniqueStoryCountries,
   extractUniqueStoryGenres,
   matchesStoryCountry,
@@ -115,11 +118,9 @@ export const ComicHubView: React.FC<ComicHubViewProps> = ({
     else setLocalSortBy(sb);
   };
 
-  // Top 10 Hero Comics (ưu tiên lấy từ Bảng xếp hạng Top 10 Tuần của Google Sheet API)
+  // Top 10 Hero Comics (xếp theo views_last_week -> views_week -> views từ Google Sheet)
   const fallbackHeroComics = useMemo(() => {
-    return [...comics]
-      .sort((a, b) => (b.views || 0) - (a.views || 0))
-      .slice(0, 10);
+    return rankTop10ByWeeklyViews(comics);
   }, [comics]);
 
   const [weeklyHeroComics, setWeeklyHeroComics] = useState<ComicItem[]>([]);
@@ -202,14 +203,7 @@ export const ComicHubView: React.FC<ComicHubViewProps> = ({
       })
       .sort((a, b) => {
         if (sortBy === 'updated') {
-          const timeA = parseUpdateTimestamp(a.updated_at || a.updatedAt);
-          const timeB = parseUpdateTimestamp(b.updated_at || b.updatedAt);
-          if (timeA > 0 && timeB > 0 && timeA !== timeB) return timeB - timeA;
-          if (timeA > 0 && timeB === 0) return -1;
-          if (timeB > 0 && timeA === 0) return 1;
-          const sttA = Number(a.stt || 0);
-          const sttB = Number(b.stt || 0);
-          return sttB - sttA;
+          return compareStoriesByLatestChapter(a, b);
         }
         if (sortBy === 'views') return (b.views || 0) - (a.views || 0);
         if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
@@ -421,16 +415,6 @@ export const ComicHubView: React.FC<ComicHubViewProps> = ({
               </button>
             </div>
           )}
-        </section>
-
-        {/* Đoạn giới thiệu biên tập SEO cho trang danh mục Truyện Tranh BL */}
-        <section className="px-3.5 sm:px-6 lg:px-8 xl:px-12 2xl:px-16">
-          <div className="rounded-2xl bg-[#090d24]/60 border border-purple-500/20 p-4 sm:p-5 text-xs sm:text-sm text-slate-300 leading-relaxed">
-            <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">
-              Đọc truyện tranh BL &amp; manhua đam mỹ miễn phí tại BLSub.top
-            </h3>
-            <p>{HUB_SEO_INTROS.comics}</p>
-          </div>
         </section>
 
         {/* 4. KẾT NỐI CÙNG BLSUB (Giống trang chủ phim) */}

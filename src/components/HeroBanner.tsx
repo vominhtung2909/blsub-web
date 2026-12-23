@@ -13,6 +13,7 @@ import {
   Sparkles,
   Star,
   Bot,
+  Eye,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MovieItem } from '../types/movie';
@@ -20,6 +21,11 @@ import { isBookmarked, toggleBookmark } from '../services/storage';
 import { useLanguage } from '../context/LanguageContext';
 import { getCategoryStyle } from '../utils/categoryHelpers';
 import { slugifyVietnamese } from '../services/sheetService';
+import {
+  formatViewCount,
+  getItemViewsByMetric,
+  resolveActiveViewsMetric,
+} from '../services/weeklyRankingService';
 
 function getHeroCountryStyle(slug: string) {
   switch (slug) {
@@ -311,6 +317,11 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
   const featuredMovies = movies.slice(0, 10);
   const currentMovie = featuredMovies[currentIndex] || movies[0];
+  const activeViewsMetric = resolveActiveViewsMetric(featuredMovies);
+  const getMovieDisplayViews = (movie: MovieItem): number =>
+    typeof movie.display_views === 'number'
+      ? movie.display_views
+      : getItemViewsByMetric(movie, activeViewsMetric);
 
   useEffect(() => {
     if (currentMovie) {
@@ -460,10 +471,14 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-t from-[#090d24]/90 via-transparent to-transparent" />
 
                 {/* Top-left Constellation Badge */}
-                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
+                <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 z-10">
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] sm:text-xs font-black btn-dammy text-white shadow-md uppercase tracking-wider">
                     <Sparkles className="w-3.5 h-3.5 fill-white" />
                     TOP {currentIndex + 1} PHIM HOT TRONG TUẦN
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#090d24]/85 text-cyan-200 border border-cyan-400/35 backdrop-blur-md shadow-md shrink-0">
+                    <Eye className="w-3 h-3 text-cyan-400" />
+                    <span>{formatViewCount(getMovieDisplayViews(currentMovie))}</span>
                   </span>
                 </div>
 
@@ -625,6 +640,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-black btn-dammy text-white shadow-lg uppercase tracking-wider">
                     <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                     TOP {currentIndex + 1} PHIM HOT TRONG TUẦN
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#090d24]/80 text-cyan-200 border border-cyan-400/40 backdrop-blur-md shadow-md">
+                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{formatViewCount(getMovieDisplayViews(currentMovie))} lượt xem</span>
                   </span>
                 </div>
 
@@ -821,7 +840,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                   className={`absolute cursor-pointer group transition-all duration-700 ${
                     isCurrent ? 'z-30 scale-110' : 'z-20 hover:scale-125'
                   }`}
-                  title={`Top ${node.idx + 1}: ${node.movie.name}`}
+                  title={`Top ${node.idx + 1}: ${node.movie.name} (${formatViewCount(getMovieDisplayViews(node.movie))} lượt xem)`}
                 >
                   {/* Glowing Orbit Particle Ring */}
                   <div className="relative flex items-center justify-center">
@@ -880,7 +899,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
                     {/* Floating Tooltip Label */}
                     <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-lg bg-[#090d24]/95 border border-cyan-400/50 text-[10.5px] font-bold text-cyan-200 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40 backdrop-blur-md">
-                      #{node.idx + 1} · {node.movie.name.slice(0, 18)}...
+                      #{node.idx + 1} · {node.movie.name.slice(0, 16)}... · {formatViewCount(getMovieDisplayViews(node.movie))} lượt xem
                     </div>
                   </div>
                 </div>
@@ -936,6 +955,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                     <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 px-2.5 py-1 rounded-xl btn-dammy text-white text-xs font-black shadow-lg uppercase border border-white/30">
                       <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                       <span>TOP {currentIndex + 1}</span>
+                    </div>
+                    <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-xl bg-[#090d24]/85 text-cyan-200 text-[10.5px] font-bold border border-cyan-400/40 backdrop-blur-md shadow-lg">
+                      <Eye className="w-3 h-3 text-cyan-400" />
+                      <span>{formatViewCount(getMovieDisplayViews(currentMovie))}</span>
                     </div>
 
                     {/* Bottom Title Bar on Card */}
@@ -995,7 +1018,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                           ? 'btn-dammy text-white shadow-[0_0_15px_rgba(217,70,239,0.5)] scale-105 font-black border border-white/40'
                           : 'bg-[#090d24]/70 border border-cyan-400/20 text-slate-300 hover:text-white hover:border-cyan-400/60'
                       }`}
-                      title={`Top ${idx + 1}: ${movie.name}`}
+                      title={`Top ${idx + 1}: ${movie.name} (${formatViewCount(getMovieDisplayViews(movie))} lượt xem)`}
                     >
                       <Star
                         className={`w-3 h-3 ${

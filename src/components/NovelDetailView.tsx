@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   BookOpen,
   Layers,
@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import { NovelItem, NovelChapter } from '../types/novel';
 import { getNovelProgress, isNovelBookmarked, toggleNovelBookmark } from '../services/storage';
-import { fetchNovelChaptersFromRemote, getAllNovels } from '../services/novelService';
+import {
+  fetchNovelChaptersFromRemote,
+  getCachedNovelChapters,
+  getAllNovels,
+} from '../services/novelService';
 import { normalizeImageUrl } from '../services/imageUtils';
 import {
   injectNovelSchema,
@@ -53,6 +57,7 @@ export const NovelDetailView: React.FC<NovelDetailViewProps> = ({
   const [isChaptersLoading, setIsChaptersLoading] = useState(false);
   const [chaptersError, setChaptersError] = useState<string | null>(null);
   const [chaptersReloadKey, setChaptersReloadKey] = useState(0);
+  const lastReloadKeyRef = useRef(0);
   const [isSaved, setIsSaved] = useState<boolean>(() =>
     novel?.slug ? isNovelBookmarked(novel.slug) : false
   );
@@ -61,26 +66,46 @@ export const NovelDetailView: React.FC<NovelDetailViewProps> = ({
     setIsSaved(novel?.slug ? isNovelBookmarked(novel.slug) : false);
   }, [novel?.slug]);
 
-  // Always fetch latest chapters list directly from remote novels_chapters.json (?t=Date.now())
+  // Lazy-fetch individual novel JSON file (novels/{id}.json) with in-memory cache reuse
   useEffect(() => {
-    if (!novel) {
-      setRemoteChapters([]);
-      setIsChaptersLoading(false);
-      setChaptersError(null);
+    if (!novel || isLoading) {
       return;
+    }
+
+    const forceRefresh = chaptersReloadKey !== lastReloadKeyRef.current;
+    lastReloadKeyRef.current = chaptersReloadKey;
+
+    const target = {
+      id: novel.id,
+      stt: novel.stt,
+      ten_truyen: novel.ten_truyen || novel.title,
+      title: novel.title,
+      slug: novel.slug,
+      linkNguonCao: novel.linkNguonCao || novel.link_nguon_cao,
+    };
+
+    // Reuse in-memory cache immediately if available (no loading flash, no duplicate fetch)
+    if (!forceRefresh) {
+      const cached = getCachedNovelChapters(target);
+      if (cached) {
+        setRemoteChapters(cached.chapters);
+        setChaptersError(null);
+        setIsChaptersLoading(false);
+        return;
+      }
+      if (novel.chaptersLoaded && Array.isArray(novel.chapters)) {
+        setRemoteChapters(novel.chapters);
+        setChaptersError(null);
+        setIsChaptersLoading(false);
+        return;
+      }
     }
 
     let isCancelled = false;
     setIsChaptersLoading(true);
     setChaptersError(null);
 
-    fetchNovelChaptersFromRemote({
-      stt: novel.stt,
-      ten_truyen: novel.ten_truyen || novel.title,
-      title: novel.title,
-      slug: novel.slug,
-      linkNguonCao: novel.linkNguonCao || novel.link_nguon_cao,
-    })
+    fetchNovelChaptersFromRemote(target, { forceRefresh })
       .then((res) => {
         if (isCancelled) return;
         setRemoteChapters(res.chapters);
@@ -100,12 +125,15 @@ export const NovelDetailView: React.FC<NovelDetailViewProps> = ({
       isCancelled = true;
     };
   }, [
+    isLoading,
+    novel?.id,
     novel?.slug,
     novel?.stt,
     novel?.ten_truyen,
     novel?.title,
     novel?.linkNguonCao,
     novel?.link_nguon_cao,
+    novel?.chaptersLoaded,
     chaptersReloadKey,
   ]);
 
@@ -288,7 +316,7 @@ export const NovelDetailView: React.FC<NovelDetailViewProps> = ({
           <div className="flex-1 space-y-3.5 w-full">
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
               <span className="px-2.5 py-0.5 rounded-md bg-pink-950/80 text-pink-300 border border-pink-500/30 text-xs font-bold">
-                {isChaptersLoading ? '...' : chapters.length} Chương
+                {isChaptersLoading ? (novel.totalChapters > 0 ? novel.totalChapters : '...') : chapters.length} Chương
               </span>
             </div>
 
@@ -417,7 +445,7 @@ export const NovelDetailView: React.FC<NovelDetailViewProps> = ({
             <h2 className="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
               <Layers className="w-5 h-5 text-pink-400" />
               <span>
-                Mục Lục Chương ({isChaptersLoading ? '...' : `${chapters.length} chương`})
+                Mục Lục Chương ({isChaptersLoading ? (novel.totalChapters > 0 ? `${novel.totalChapters} chương` : '...') : `${chapters.length} chương`})
               </span>
             </h2>
             <p className="text-xs text-slate-400">Chọn chương bạn muốn đọc trong chế độ E-Reader</p>

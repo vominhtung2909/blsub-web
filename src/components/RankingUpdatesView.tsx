@@ -7,6 +7,8 @@ import { getAllBLMovies } from '../services/api';
 import { fetchLiveComics } from '../services/comicService';
 import { fetchLiveNovels } from '../services/novelService';
 import { parseUpdateTimestamp } from '../services/sheetService';
+import { compareStoriesByLatestChapter } from '../utils/storyHelpers';
+import { sortByActiveWeeklyViews } from '../services/weeklyRankingService';
 import { MovieCard } from './MovieCard';
 import { ComicCard } from './ComicCard';
 import { NovelCard } from './NovelCard';
@@ -58,22 +60,35 @@ export const RankingUpdatesView: React.FC<RankingUpdatesViewProps> = ({
     ])
       .then(([mList, cList, nList]) => {
         if (!mounted) return;
-        const sortFn = <T extends { updated_at?: string; updatedAt?: string; views?: number | string }>(
-          arr: T[]
-        ) => {
+        const sortMoviesFn = (arr: MovieItem[]): MovieItem[] => {
+          if (isRanking) {
+            return sortByActiveWeeklyViews(arr).items;
+          }
           return [...arr].sort((a, b) => {
-            if (isRanking) {
-              return Number(b.views || 0) - Number(a.views || 0);
+            const tA = parseUpdateTimestamp(a.updated_at);
+            const tB = parseUpdateTimestamp(b.updated_at);
+            if (tA > 0 && tB > 0 && tA !== tB) return tB - tA;
+            if (tA > 0 && tB === 0) return -1;
+            if (tB > 0 && tA === 0) return 1;
+            const sttA = Number(a.stt || 0);
+            const sttB = Number(b.stt || 0);
+            if (Number.isFinite(sttA) && Number.isFinite(sttB) && sttA !== sttB) {
+              return sttB - sttA;
             }
-            const tA = parseUpdateTimestamp(a.updated_at || a.updatedAt);
-            const tB = parseUpdateTimestamp(b.updated_at || b.updatedAt);
-            return tB - tA;
+            return 0;
           });
         };
 
-        const sortedMovies = sortFn(mList).slice(0, 18);
-        const sortedComics = sortFn(cList).slice(0, 18);
-        const sortedNovels = sortFn(nList).slice(0, 18);
+        const sortStoriesFn = <T extends ComicItem | NovelItem>(arr: T[]): T[] => {
+          if (isRanking) {
+            return sortByActiveWeeklyViews(arr).items;
+          }
+          return [...arr].sort(compareStoriesByLatestChapter);
+        };
+
+        const sortedMovies = sortMoviesFn(mList).slice(0, 18);
+        const sortedComics = sortStoriesFn(cList).slice(0, 18);
+        const sortedNovels = sortStoriesFn(nList).slice(0, 18);
 
         setMovies(sortedMovies);
         setComics(sortedComics);

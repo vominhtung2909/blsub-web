@@ -1,8 +1,20 @@
 import { toSlug } from './slug';
 import { parseUpdateTimestamp } from '../services/sheetService';
 
+export interface StoryChapterLike {
+  title?: string;
+  chapterNumber?: number;
+  releasedAt?: string;
+  created_at?: string;
+  updated_at?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  released_at?: string;
+  published_at?: string;
+}
+
 export interface StoryLike {
-  chapters?: Array<{ title?: string; chapterNumber?: number }>;
+  chapters?: StoryChapterLike[];
   latestChapter?: string;
   totalChapters?: number;
   status?: string;
@@ -14,6 +26,10 @@ export interface StoryLike {
   quoc_gia?: string;
   updatedAt?: string;
   updated_at?: string;
+  createdAt?: string;
+  created_at?: string;
+  lastChapterAt?: string;
+  last_chapter_at?: string;
   stt?: string | number;
 }
 
@@ -217,24 +233,93 @@ export function matchesStoryCountry(itemCountryRaw: string, selectedCountry: str
 }
 
 /**
+ * Lấy mốc thời gian cập nhật chương mới nhất (ms):
+ * Ưu tiên max(created_at, updated_at, released_at, published_at, releasedAt) trong chapters
+ * và trường last_chapter_at / lastChapterAt của truyện. Trả về 0 nếu chưa có mốc thời gian chương.
+ */
+export function getLatestChapterTimestamp(item: StoryLike): number {
+  let maxTs = Math.max(
+    parseUpdateTimestamp(item.last_chapter_at),
+    parseUpdateTimestamp(item.lastChapterAt)
+  );
+
+  if (Array.isArray(item.chapters) && item.chapters.length > 0) {
+    for (const ch of item.chapters) {
+      const chTs = Math.max(
+        parseUpdateTimestamp(ch?.updated_at),
+        parseUpdateTimestamp(ch?.updatedAt),
+        parseUpdateTimestamp(ch?.created_at),
+        parseUpdateTimestamp(ch?.createdAt),
+        parseUpdateTimestamp(ch?.published_at),
+        parseUpdateTimestamp(ch?.released_at),
+        parseUpdateTimestamp(ch?.releasedAt)
+      );
+      if (chTs > maxTs) {
+        maxTs = chTs;
+      }
+    }
+  }
+
+  return maxTs;
+}
+
+function parseSttNumeric(stt?: string | number): number {
+  if (stt === undefined || stt === null) return 0;
+  const cleaned = String(stt).trim();
+  if (!cleaned) return 0;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * So sánh 2 truyện theo THỜI GIAN CẬP NHẬT CHƯƠNG MỚI NHẤT giảm dần:
+ * - Truyện có mốc thời gian chương (last_chapter_at / lastChapterAt / updated_at của chương) luôn đứng trên truyện chưa có.
+ * - Khi cả 2 đều chưa có mốc thời gian chương (hoặc bằng nhau) -> fallback về updated_at / updatedAt / created_at của truyện,
+ *   sau đó ưu tiên số STT lớn hơn (truyện mới thêm vào Google Sheet) lên trước.
+ */
+export function compareStoriesByLatestChapter(a: StoryLike, b: StoryLike): number {
+  const chTimeA = getLatestChapterTimestamp(a);
+  const chTimeB = getLatestChapterTimestamp(b);
+
+  if (chTimeA > 0 && chTimeB > 0 && chTimeA !== chTimeB) {
+    return chTimeB - chTimeA;
+  }
+  if (chTimeA > 0 && chTimeB === 0) return -1;
+  if (chTimeB > 0 && chTimeA === 0) return 1;
+
+  const storyTimeA = Math.max(
+    parseUpdateTimestamp(a.updated_at || a.updatedAt),
+    parseUpdateTimestamp(a.created_at || a.createdAt)
+  );
+  const storyTimeB = Math.max(
+    parseUpdateTimestamp(b.updated_at || b.updatedAt),
+    parseUpdateTimestamp(b.created_at || b.createdAt)
+  );
+
+  if (storyTimeA > 0 && storyTimeB > 0 && storyTimeA !== storyTimeB) {
+    return storyTimeB - storyTimeA;
+  }
+  if (storyTimeA > 0 && storyTimeB === 0) return -1;
+  if (storyTimeB > 0 && storyTimeA === 0) return 1;
+
+  const sttA = parseSttNumeric(a.stt);
+  const sttB = parseSttNumeric(b.stt);
+  if (sttA !== sttB) {
+    return sttB - sttA;
+  }
+  return 0;
+}
+
+/**
+ * Sắp xếp truyện tranh theo thời gian cập nhật chương mới nhất lên đầu.
+ */
+export function sortStoriesByLatestChapter<T extends StoryLike>(items: T[]): T[] {
+  return [...items].sort(compareStoriesByLatestChapter);
+}
+
+/**
  * Sắp xếp truyện / tiểu thuyết theo thời gian cập nhật mới nhất lên đầu (fallback theo STT giảm dần).
  */
 export function sortStoriesByLatestUpdated<T extends StoryLike>(items: T[]): T[] {
-  return [...items].sort((a, b) => {
-    const timeA = parseUpdateTimestamp(a.updated_at || a.updatedAt);
-    const timeB = parseUpdateTimestamp(b.updated_at || b.updatedAt);
-
-    if (timeA > 0 && timeB > 0 && timeA !== timeB) {
-      return timeB - timeA;
-    }
-    if (timeA > 0 && timeB === 0) return -1;
-    if (timeB > 0 && timeA === 0) return 1;
-
-    const sttA = Number(a.stt || 0);
-    const sttB = Number(b.stt || 0);
-    if (!Number.isNaN(sttA) && !Number.isNaN(sttB) && sttA !== sttB) {
-      return sttB - sttA;
-    }
-    return 0;
-  });
+  return [...items].sort(compareStoriesByLatestChapter);
 }

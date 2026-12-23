@@ -35,6 +35,7 @@ import {
   getMergedFullBookText,
   generatePythonExecutionCode,
   fetchLiveNovelChapter,
+  getCachedNovelChapters,
   stripHtmlToPlainText,
 } from '../services/novelService';
 import { updateSEO, resetDefaultSEO } from '../services/seo';
@@ -436,6 +437,7 @@ export const NovelReader: React.FC<NovelReaderProps> = ({
   const [copiedScript, setCopiedScript] = useState(false);
   const [showFloatingBar, setShowFloatingBar] = useState(true);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const lastReloadNonceRef = useRef(0);
   const lastScrollY = useRef(0);
 
   // Sync novelData when selected novel prop changes
@@ -482,15 +484,62 @@ export const NovelReader: React.FC<NovelReaderProps> = ({
   const [chapterError, setChapterError] = useState<string | null>(null);
   const [emptyNotice, setEmptyNotice] = useState<string | null>(null);
 
-  // Always fetch fresh chapter HTML directly from remote novels_chapters.json (?t=Date.now())
+  // Lazy-fetch novels/{id}.json once per novel and reuse in-memory cache when switching chapters
   useEffect(() => {
     let isCancelled = false;
+    const forceRefresh = reloadNonce !== lastReloadNonceRef.current;
+    lastReloadNonceRef.current = reloadNonce;
+
+    // Instant in-memory cache hit when switching chapters within the same novel
+    if (!forceRefresh) {
+      const cached = getCachedNovelChapters({
+        id: novel.id,
+        stt: novel.stt,
+        ten_truyen: novel.ten_truyen || novel.title,
+        title: novel.title,
+        slug: novel.slug,
+        linkNguonCao: novel.linkNguonCao || novel.link_nguon_cao,
+      });
+
+      if (cached) {
+        const matchedChapter =
+          cached.chapters.find((ch) => ch.chapterNumber === currentChapterNum) ||
+          (currentChapterNum <= 0 && cached.chapters.length > 0 ? cached.chapters[0] : null);
+
+        setNovelData((prev) => ({
+          ...(prev.slug === novel.slug ? prev : novel),
+          stt: prev.stt ?? novel.stt ?? cached.sttKey,
+          chapters: cached.chapters,
+          chaptersLoaded: true,
+          totalChapters: cached.chapters.length,
+          latestChapter:
+            cached.chapters.length > 0
+              ? cached.chapters[cached.chapters.length - 1].title
+              : prev.latestChapter,
+        }));
+
+        if (cached.chapters.length === 0) {
+          setLiveChapterContent('');
+          setEmptyNotice('Tiểu thuyết này hiện chưa có chương hoặc nội dung trong dữ liệu.');
+        } else if (!matchedChapter || !String(matchedChapter.content || '').trim()) {
+          setLiveChapterContent('');
+          setEmptyNotice(`Chương ${currentChapterNum} hiện chưa có nội dung trong dữ liệu.`);
+        } else {
+          setLiveChapterContent(matchedChapter.content);
+          setEmptyNotice(null);
+        }
+
+        setChapterError(null);
+        setIsChapterContentLoading(false);
+        return;
+      }
+    }
 
     setIsChapterContentLoading(true);
     setChapterError(null);
     setEmptyNotice(null);
 
-    fetchLiveNovelChapter(novel.slug, currentChapterNum, novel)
+    fetchLiveNovelChapter(novel.slug, currentChapterNum, novel, { forceRefresh })
       .then((res) => {
         if (isCancelled) return;
         if (!res) {
@@ -501,7 +550,7 @@ export const NovelReader: React.FC<NovelReaderProps> = ({
 
         setNovelData(res.novel);
 
-        if (!res.foundNovel || res.novel.chapters.length === 0) {
+        if (!res.foundNovel || !res.novel.chapters?.length) {
           setLiveChapterContent('');
           setEmptyNotice('Tiểu thuyết này hiện chưa có chương hoặc nội dung trong dữ liệu.');
           return;
@@ -530,6 +579,7 @@ export const NovelReader: React.FC<NovelReaderProps> = ({
       isCancelled = true;
     };
   }, [
+    novel.id,
     novel.slug,
     novel.stt,
     novel.ten_truyen,
@@ -549,12 +599,13 @@ export const NovelReader: React.FC<NovelReaderProps> = ({
   const hasPrev = currentChapterIndex > 0;
   const hasNext = currentChapterIndex !== -1 && currentChapterIndex < chapters.length - 1;
 
-  // Tự động cộng 1 lượt xem (sessionStorage chống F5 spam)
+  // Tự động ghi lượt xem về Google Sheet (GET no-cors, sessionStorage key: viewed_tieuthuyet_{stt})
   useEffect(() => {
-    if (novel?.slug) {
-      trackContentView('novel', novel.slug);
+    const targetStt = novelData?.stt || novel?.stt;
+    if (targetStt !== undefined && targetStt !== null && String(targetStt).trim() !== '') {
+      trackContentView('novel', novel?.slug || '', targetStt);
     }
-  }, [novel?.slug]);
+  }, [novel?.slug, novel?.stt, novelData?.stt]);
 
   // Save reading progress to local storage & track read status
   useEffect(() => {
