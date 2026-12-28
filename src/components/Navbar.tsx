@@ -21,6 +21,7 @@ import {
 } from '../services/unifiedSearch';
 import { getCategoryStyle } from '../utils/categoryHelpers';
 import { UNIVERSAL_GENRES } from '../types/universe';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 import {
   ContextualSubHeader,
   COMIC_GENRE_OPTIONS,
@@ -220,27 +221,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
     setShowSuggestions(false);
     setIsMobileSearchOpen(false);
-
-    if (searchCategory === 'comics') {
-      if (searchGenre !== 'all' && onSelectComicFilter) {
-        onSelectComicFilter('genre', searchGenre);
-      } else {
-        onNavigateComics();
-      }
-      if (onSearchRealtime) onSearchRealtime(q);
-    } else if (searchCategory === 'novels') {
-      if (searchGenre !== 'all' && onSelectNovelFilter) {
-        onSelectNovelFilter('genre', searchGenre);
-      } else {
-        onNavigateNovels();
-      }
-      if (onSearchRealtime) onSearchRealtime(q);
-    } else {
-      onSearch(q);
-    }
+    onSearch(q);
   };
 
-  const handleUnifiedItemClick = (item: UnifiedSearchResultItem) => {
+  const getUnifiedItemHref = (item: UnifiedSearchResultItem): string => {
+    if (item.category === 'comic') return buildContentHref('comic', item.slug);
+    if (item.category === 'novel') return buildContentHref('novel', item.slug);
+    return buildContentHref('movie', item.slug);
+  };
+
+  const handleUnifiedItemClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    item: UnifiedSearchResultItem
+  ) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
     setShowSuggestions(false);
     setIsMobileSearchOpen(false);
     setSearchQuery('');
@@ -254,7 +249,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   // Determine active section for Primary Header and Contextual Sub-Header
-  const activeSection: 'home' | 'movies' | 'comics' | 'novels' = (() => {
+  const activeSection: 'home' | 'movies' | 'comics' | 'novels' | 'search' = (() => {
+    if (currentView === 'search') return 'search';
     if (activeModule === 'comics' || currentView.startsWith('comic')) return 'comics';
     if (activeModule === 'novels' || currentView.startsWith('novel')) return 'novels';
     return 'movies';
@@ -506,9 +502,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
                       )}
                       {unifiedResults.map((item) => (
-                        <button
+                        <a
                           key={item.id}
-                          onClick={() => handleUnifiedItemClick(item)}
+                          href={getUnifiedItemHref(item)}
+                          onClick={(e) => handleUnifiedItemClick(e, item)}
                           className="w-full flex items-center gap-3 p-2 hover:bg-white/10 rounded-xl transition-colors text-left group cursor-pointer"
                         >
                           <img
@@ -559,7 +556,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               </p>
                             </div>
                           </div>
-                        </button>
+                        </a>
                       ))}
                     </div>
                     {searchQuery.trim() && (
@@ -609,7 +606,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             TIER 2: THANH ĐIỀU HƯỚNG PHỤ NGỮ CẢNH (CONTEXTUAL SUB-HEADER)
             Chỉ hiển thị cho mảng Phim / Trang chủ (đã bỏ trên trang Truyện tranh & Tiểu thuyết)
            ======================================================== */}
-        {activeSection !== 'comics' && activeSection !== 'novels' && (
+        {activeSection !== 'comics' && activeSection !== 'novels' && activeSection !== 'search' && (
           <ContextualSubHeader
             activeSection={activeSection}
             onSelectCategory={onSelectCategory}
@@ -812,9 +809,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
                   </div>
                   {unifiedResults.map((item) => (
-                    <button
+                    <a
                       key={item.id}
-                      onClick={() => handleUnifiedItemClick(item)}
+                      href={getUnifiedItemHref(item)}
+                      onClick={(e) => handleUnifiedItemClick(e, item)}
                       className="w-full flex items-center gap-3 p-2.5 hover:bg-white/10 rounded-2xl transition-colors text-left group cursor-pointer"
                     >
                       <img
@@ -862,7 +860,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </p>
                         </div>
                       </div>
-                    </button>
+                    </a>
                   ))}
                 </div>
               )}

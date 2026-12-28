@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, BookOpen, Bookmark } from 'lucide-react';
 import { ComicItem } from '../types/comic';
 import { isComicBookmarked, toggleComicBookmark } from '../services/storage';
 import { normalizeImageUrl } from '../services/imageUtils';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface ComicRowProps {
   title: string;
@@ -137,10 +138,17 @@ export const ComicRow: React.FC<ComicRowProps> = ({
               (comic.rawStatus && comic.rawStatus.toLowerCase().includes('hoàn')) ||
               (comic.trang_thai && comic.trang_thai.toLowerCase().includes('hoàn'));
 
+            const comicHref = buildContentHref('comic', comic.slug);
+
             return (
-              <div
+              <a
                 key={comic.slug}
-                onClick={() => onSelectComic(comic.slug)}
+                href={comicHref}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onSelectComic(comic.slug);
+                }}
                 style={{ scrollSnapAlign: 'start' }}
                 className="movie-slider-card group/card relative flex-shrink-0 rounded-xl overflow-hidden bg-[#090d24]/90 backdrop-blur-md border border-purple-500/20 hover:border-cyan-400/70 shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_0_24px_rgba(56,189,248,0.3)] cursor-pointer select-none flex flex-col"
               >
@@ -177,7 +185,9 @@ export const ComicRow: React.FC<ComicRowProps> = ({
 
                 {/* Bookmark Action */}
                 <button
+                  type="button"
                   onClick={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
                     toggleComicBookmark(comic);
                     if (onBookmarkChanged) onBookmarkChanged();
@@ -210,7 +220,7 @@ export const ComicRow: React.FC<ComicRowProps> = ({
                   {displayAuthor}
                 </p>
               </div>
-            </div>
+            </a>
           );
         })}
         </div>

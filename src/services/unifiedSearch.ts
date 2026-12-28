@@ -16,7 +16,13 @@ export { clearSearchCache, getSearchCacheStats };
 
 export type UnifiedCategory = 'all' | 'movies' | 'comics' | 'novels';
 
-import { getSafeImageSrc, DEFAULT_MOVIE_POSTER, DEFAULT_COMIC_COVER, DEFAULT_NOVEL_COVER } from '../utils/imageFallbacks';
+import {
+  getSafeImageSrc,
+  DEFAULT_MOVIE_POSTER,
+  DEFAULT_COMIC_COVER,
+  DEFAULT_NOVEL_COVER,
+} from '../utils/imageFallbacks';
+import { normalizeSearchText } from '../utils/slug';
 
 export interface UnifiedSearchResultItem {
   id: string;
@@ -30,35 +36,149 @@ export interface UnifiedSearchResultItem {
   tags?: string[];
 }
 
+export interface RawUnifiedSearchResult {
+  movies: MovieItem[];
+  comics: ComicItem[];
+  novels: NovelItem[];
+}
+
+function movieMatchesQuery(m: MovieItem, normalizedQ: string): boolean {
+  if (!normalizedQ) return true;
+  const fields = [
+    m.name,
+    m.ten_viet,
+    m.ten_tieng_anh,
+    m.ten_goc,
+    m.original_name,
+    m.casts,
+    m.dien_vien,
+    m.tag,
+    m.genres,
+    m.country,
+  ];
+  return fields.some((f) => normalizeSearchText(f).includes(normalizedQ));
+}
+
+function comicMatchesQuery(c: ComicItem, normalizedQ: string): boolean {
+  if (!normalizedQ) return true;
+  const fields = [
+    c.ten_truyen,
+    c.title,
+    c.tac_gia,
+    c.author,
+    ...(c.genres || []),
+    c.the_loai,
+    c.country,
+    c.quoc_gia,
+    c.synopsis,
+    c.noi_dung,
+  ];
+  return fields.some((f) => normalizeSearchText(f).includes(normalizedQ));
+}
+
+function novelMatchesQuery(n: NovelItem, normalizedQ: string): boolean {
+  if (!normalizedQ) return true;
+  const fields = [
+    n.ten_truyen,
+    n.title,
+    n.tac_gia,
+    n.author,
+    ...(n.genres || []),
+    n.the_loai,
+    n.country,
+    n.quoc_gia,
+    n.synopsis,
+    n.noi_dung,
+  ];
+  return fields.some((f) => normalizeSearchText(f).includes(normalizedQ));
+}
+
 export function matchesGenreFilter(tags: string[], rawText: string, genreSlug: string): boolean {
   if (!genreSlug || genreSlug === 'all') return true;
-  const combined = (tags.join(' ') + ' ' + rawText).toLowerCase();
-  
+  const combined = normalizeSearchText(`${tags.join(' ')} ${rawText}`);
+
   switch (genreSlug) {
     case 'co-trang':
-      return combined.includes('cổ trang') || combined.includes('cung đình') || combined.includes('kiếm hiệp') || combined.includes('tiên hiệp');
+      return combined.includes('co trang') || combined.includes('cung dinh') || combined.includes('kiem hiep') || combined.includes('tien hiep');
     case 'hien-dai':
-      return combined.includes('hiện đại') || combined.includes('đô thị') || combined.includes('công sở') || combined.includes('tình cảm');
+      return combined.includes('hien dai') || combined.includes('do thi') || combined.includes('cong so') || combined.includes('tinh cam');
     case 'hoc-duong':
-      return combined.includes('học đường') || combined.includes('thanh xuân') || combined.includes('vườn trường') || combined.includes('học sinh');
+      return combined.includes('hoc duong') || combined.includes('thanh xuan') || combined.includes('vuon truong') || combined.includes('hoc sinh');
     case 'ngot-sung':
-      return combined.includes('ngọt') || combined.includes('sủng') || combined.includes('ngọt ngào') || combined.includes('ấm áp');
+      return combined.includes('ngot') || combined.includes('sung') || combined.includes('ngot ngao') || combined.includes('am ap');
     case 'nguoc-tam':
-      return combined.includes('ngược') || combined.includes('ngược tâm') || combined.includes('đau lòng');
+      return combined.includes('nguoc') || combined.includes('nguoc tam') || combined.includes('dau long');
     case 'trong-sinh':
-      return combined.includes('trọng sinh') || combined.includes('xuyên không') || combined.includes('tái sinh') || combined.includes('pháo hôi');
+      return combined.includes('trong sinh') || combined.includes('xuyen khong') || combined.includes('tai sinh') || combined.includes('phao hoi');
     case 'abo':
-      return combined.includes('abo') || combined.includes('alpha') || combined.includes('omega') || combined.includes('beta') || combined.includes('tin tức tố');
+      return combined.includes('abo') || combined.includes('alpha') || combined.includes('omega') || combined.includes('beta') || combined.includes('tin tuc to');
     case 'gioi-giai-tri':
-      return combined.includes('giải trí') || combined.includes('showbiz') || combined.includes('ảnh đế') || combined.includes('minh tinh') || combined.includes('idol');
+      return combined.includes('giai tri') || combined.includes('showbiz') || combined.includes('anh de') || combined.includes('minh tinh') || combined.includes('idol');
     case 'huyen-huyen':
-      return combined.includes('huyền huyễn') || combined.includes('phép thuật') || combined.includes('ma pháp') || combined.includes('kỳ ảo');
+      return combined.includes('huyen huyen') || combined.includes('phep thuat') || combined.includes('ma phap') || combined.includes('ky ao');
     case 'kinh-di':
-      return combined.includes('kinh dị') || combined.includes('huyền nghi') || combined.includes('trinh thám') || combined.includes('tâm linh');
-    default:
-      const cleanSlug = genreSlug.replace(/-/g, ' ').toLowerCase();
-      return combined.includes(cleanSlug) || combined.includes(genreSlug.toLowerCase());
+      return combined.includes('kinh di') || combined.includes('huyen nghi') || combined.includes('trinh tham') || combined.includes('tam linh');
+    default: {
+      const cleanSlug = normalizeSearchText(genreSlug.replace(/-/g, ' '));
+      return combined.includes(cleanSlug) || combined.includes(normalizeSearchText(genreSlug));
+    }
   }
+}
+
+/**
+ * Tìm kiếm toàn bộ kết quả (không giới hạn số lượng) trên cả 3 nguồn dữ liệu:
+ * Phim, Truyện Tranh và Tiểu Thuyết (không phân biệt hoa/thường và có dấu/không dấu).
+ */
+export async function searchAllMediaRaw(query: string): Promise<RawUnifiedSearchResult> {
+  const normalizedQ = normalizeSearchText(query);
+  if (!normalizedQ) {
+    return { movies: [], comics: [], novels: [] };
+  }
+
+  const [moviesList, comicsList, novelsList] = await Promise.all([
+    getAllBLMovies().catch((e) => {
+      console.warn('Error fetching movies for search:', e);
+      return [] as MovieItem[];
+    }),
+    fetchLiveComics()
+      .then((list) => (list && list.length > 0 ? list : getAllComics()))
+      .catch((e) => {
+        console.warn('Error fetching comics for search:', e);
+        return getAllComics();
+      }),
+    fetchLiveNovels()
+      .then((list) => (list && list.length > 0 ? list : getAllNovels()))
+      .catch((e) => {
+        console.warn('Error fetching novels for search:', e);
+        return getAllNovels();
+      }),
+  ]);
+
+  const seenMovieSlugs = new Set<string>();
+  const movies = (moviesList || []).filter((m) => {
+    if (!m?.slug || seenMovieSlugs.has(m.slug)) return false;
+    if (!movieMatchesQuery(m, normalizedQ)) return false;
+    seenMovieSlugs.add(m.slug);
+    return true;
+  });
+
+  const seenComicSlugs = new Set<string>();
+  const comics = (comicsList || []).filter((c) => {
+    if (!c?.slug || seenComicSlugs.has(c.slug)) return false;
+    if (!comicMatchesQuery(c, normalizedQ)) return false;
+    seenComicSlugs.add(c.slug);
+    return true;
+  });
+
+  const seenNovelSlugs = new Set<string>();
+  const novels = (novelsList || []).filter((n) => {
+    if (!n?.slug || seenNovelSlugs.has(n.slug)) return false;
+    if (!novelMatchesQuery(n, normalizedQ)) return false;
+    seenNovelSlugs.add(n.slug);
+    return true;
+  });
+
+  return { movies, comics, novels };
 }
 
 export async function searchUnifiedContent(
@@ -72,7 +192,7 @@ export async function searchUnifiedContent(
   comics: UnifiedSearchResultItem[];
   novels: UnifiedSearchResultItem[];
 }> {
-  const cleanQ = query.trim().toLowerCase();
+  const cleanQ = normalizeSearchText(query);
   const isBrowseMode = !cleanQ && (categoryFilter !== 'all' || genreFilter !== 'all');
 
   if (!cleanQ && !isBrowseMode) {
@@ -100,28 +220,18 @@ export async function searchUnifiedContent(
     try {
       const allMovies = await getAllBLMovies();
       const matchedMovies = allMovies.filter((m: MovieItem) => {
-        const name = (m.name || '').toLowerCase();
-        const origName = (m.original_name || '').toLowerCase();
-        const casts = (m.casts || '').toLowerCase();
-        const tag = (m.tag || '').toLowerCase();
-        const country = (m.country || '').toLowerCase();
         const tags = m.tag ? m.tag.split(',').map((t) => t.trim()) : [];
-
-        // Check genre filter
-        if (genreFilter !== 'all' && !matchesGenreFilter(tags, `${name} ${origName} ${tag}`, genreFilter)) {
+        if (
+          genreFilter !== 'all' &&
+          !matchesGenreFilter(
+            tags,
+            `${m.name || ''} ${m.original_name || ''} ${m.ten_viet || ''} ${m.ten_tieng_anh || ''} ${m.ten_goc || ''} ${m.tag || ''} ${m.genres || ''}`,
+            genreFilter
+          )
+        ) {
           return false;
         }
-
-        if (cleanQ) {
-          return (
-            name.includes(cleanQ) ||
-            origName.includes(cleanQ) ||
-            casts.includes(cleanQ) ||
-            tag.includes(cleanQ) ||
-            country.includes(cleanQ)
-          );
-        }
-        return true;
+        return movieMatchesQuery(m, cleanQ);
       });
 
       movieResults = matchedMovies.slice(0, 8).map((m: MovieItem) => ({
@@ -129,7 +239,7 @@ export async function searchUnifiedContent(
         slug: m.slug,
         category: 'movie',
         title: m.name,
-        subtitle: m.original_name || 'Phim BL Vietsub',
+        subtitle: m.original_name || m.ten_tieng_anh || m.ten_goc || 'Phim BL Vietsub',
         cover: getSafeImageSrc(m.thumb_url || m.poster_url, DEFAULT_MOVIE_POSTER),
         badge: m.current_episode || m.quality || 'HD',
         extraInfo: m.time || (m.nam_phat_hanh ? `${m.nam_phat_hanh}` : ''),
@@ -155,39 +265,29 @@ export async function searchUnifiedContent(
       }
 
       const matchedComics = comicsList.filter((c: ComicItem) => {
-        const title = (c.title || '').toLowerCase();
-        const author = (c.author || '').toLowerCase();
-        const synopsis = (c.synopsis || '').toLowerCase();
-        const genres = (c.genres || []).map((g) => g.toLowerCase()).join(' ');
-        const country = (c.country || '').toLowerCase();
         const tags = c.genres || [];
-
-        // Check genre filter
-        if (genreFilter !== 'all' && !matchesGenreFilter(tags, `${title} ${author} ${genres} ${synopsis}`, genreFilter)) {
+        if (
+          genreFilter !== 'all' &&
+          !matchesGenreFilter(
+            tags,
+            `${c.ten_truyen || ''} ${c.title || ''} ${c.tac_gia || ''} ${c.author || ''} ${c.synopsis || ''} ${c.noi_dung || ''}`,
+            genreFilter
+          )
+        ) {
           return false;
         }
-
-        if (cleanQ) {
-          return (
-            title.includes(cleanQ) ||
-            author.includes(cleanQ) ||
-            genres.includes(cleanQ) ||
-            country.includes(cleanQ) ||
-            synopsis.includes(cleanQ)
-          );
-        }
-        return true;
+        return comicMatchesQuery(c, cleanQ);
       });
 
       comicResults = matchedComics.slice(0, 8).map((c: ComicItem) => ({
         id: `comic-${c.slug}`,
         slug: c.slug,
         category: 'comic',
-        title: c.title,
-        subtitle: c.author || 'Tác giả Webtoon',
-        cover: getSafeImageSrc(c.cover, DEFAULT_COMIC_COVER),
+        title: c.ten_truyen || c.title,
+        subtitle: c.tac_gia || c.author || 'Tác giả Webtoon',
+        cover: getSafeImageSrc(c.anh_bia || c.cover, DEFAULT_COMIC_COVER),
         badge: c.latestChapter || `${c.totalChapters} Chap`,
-        extraInfo: c.country || 'Truyện Tranh',
+        extraInfo: c.quoc_gia || c.country || 'Truyện Tranh',
         tags: c.genres || [],
       }));
     } catch (e) {
@@ -210,35 +310,27 @@ export async function searchUnifiedContent(
       }
 
       const matchedNovels = novelsList.filter((n: NovelItem) => {
-        const title = (n.title || '').toLowerCase();
-        const author = (n.author || '').toLowerCase();
-        const synopsis = (n.synopsis || '').toLowerCase();
-        const genres = (n.genres || []).map((g) => g.toLowerCase()).join(' ');
         const tags = n.genres || [];
-
-        // Check genre filter
-        if (genreFilter !== 'all' && !matchesGenreFilter(tags, `${title} ${author} ${genres} ${synopsis}`, genreFilter)) {
+        if (
+          genreFilter !== 'all' &&
+          !matchesGenreFilter(
+            tags,
+            `${n.ten_truyen || ''} ${n.title || ''} ${n.tac_gia || ''} ${n.author || ''} ${n.synopsis || ''} ${n.noi_dung || ''}`,
+            genreFilter
+          )
+        ) {
           return false;
         }
-
-        if (cleanQ) {
-          return (
-            title.includes(cleanQ) ||
-            author.includes(cleanQ) ||
-            genres.includes(cleanQ) ||
-            synopsis.includes(cleanQ)
-          );
-        }
-        return true;
+        return novelMatchesQuery(n, cleanQ);
       });
 
       novelResults = matchedNovels.slice(0, 8).map((n: NovelItem) => ({
         id: `novel-${n.slug}`,
         slug: n.slug,
         category: 'novel',
-        title: n.title,
-        subtitle: n.author || 'Tác giả Tiểu Thuyết',
-        cover: getSafeImageSrc(n.cover, DEFAULT_NOVEL_COVER),
+        title: n.ten_truyen || n.title,
+        subtitle: n.tac_gia || n.author || 'Tác giả Tiểu Thuyết',
+        cover: getSafeImageSrc(n.anh_bia || n.cover, DEFAULT_NOVEL_COVER),
         badge: n.latestChapter || '30 Chương',
         extraInfo: n.wordCount || '1.000 chữ/chương',
         tags: n.genres || [],
@@ -278,3 +370,4 @@ export async function searchUnifiedContent(
 
   return result;
 }
+

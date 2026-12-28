@@ -10,7 +10,6 @@ import {
   Globe,
   Tag,
   Layers,
-  Eye,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ComicItem } from '../types/comic';
@@ -23,11 +22,7 @@ import {
   getStoryStatusLabel,
   isStoryCompleted,
 } from '../utils/storyHelpers';
-import {
-  formatViewCount,
-  getItemViewsByMetric,
-  resolveActiveViewsMetric,
-} from '../services/weeklyRankingService';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface StoryHeroBannerProps {
   type: 'comic' | 'novel';
@@ -55,11 +50,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
 
   const featuredItems = items.slice(0, 10);
   const currentItem = featuredItems[currentIndex] || items[0];
-  const activeViewsMetric = resolveActiveViewsMetric(featuredItems);
-  const getItemDisplayViews = (item: ComicItem | NovelItem): number =>
-    typeof item.display_views === 'number'
-      ? item.display_views
-      : getItemViewsByMetric(item, activeViewsMetric);
 
   const isComic = type === 'comic';
   const typeLabel = isComic ? 'TRUYỆN TRANH' : 'TIỂU THUYẾT';
@@ -193,9 +183,14 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
               className="flex flex-col items-center space-y-3.5 sm:space-y-4"
             >
               {/* Active Horizontal Poster */}
-              <div
-                onClick={() => onReadItem(currentItem.slug)}
-                className={`relative w-full overflow-hidden rounded-2xl border ${
+              <a
+                href={buildContentHref(type, currentItem.slug)}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onReadItem(currentItem.slug);
+                }}
+                className={`relative block w-full overflow-hidden rounded-2xl border ${
                   isComic
                     ? 'border-cyan-400/30 shadow-[0_0_30px_rgba(56,189,248,0.25)]'
                     : 'border-pink-400/30 shadow-[0_0_30px_rgba(236,72,153,0.25)]'
@@ -223,10 +218,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                     <Sparkles className="w-3.5 h-3.5 fill-white" />
                     TOP {currentIndex + 1} {typeLabel} HOT TRONG TUẦN
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#090d24]/85 text-cyan-200 border border-cyan-400/35 backdrop-blur-md shadow-md shrink-0">
-                    <Eye className="w-3 h-3 text-cyan-400" />
-                    <span>{formatViewCount(getItemDisplayViews(currentItem))}</span>
-                  </span>
                 </div>
 
                 {/* Center Read Button */}
@@ -250,18 +241,26 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                     </span>
                   )}
                 </div>
-              </div>
+              </a>
 
               {/* Details */}
               <div className="w-full text-center space-y-2.5 sm:space-y-3">
-                <div onClick={() => onViewDetail(currentItem.slug)} className="cursor-pointer group">
+                <a
+                  href={buildContentHref(type, currentItem.slug)}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onViewDetail(currentItem.slug);
+                  }}
+                  className="block cursor-pointer group"
+                >
                   <h2 className="text-base sm:text-lg font-bold text-white tracking-normal font-heading leading-snug drop-shadow-xl group-hover:text-cyan-300 transition-colors">
                     {displayTitle}
                   </h2>
                   <p className="text-xs sm:text-sm text-cyan-300 font-semibold mt-0.5 tracking-wide">
                     {displayAuthor}
                   </p>
-                </div>
+                </a>
 
                 {/* Tags row: Quốc gia, 1 thể loại, Trạng thái, Chương hiện tại */}
                 <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-0.5 max-w-xl mx-auto">
@@ -362,21 +361,25 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                     <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                     TOP {currentIndex + 1} {typeLabel} HOT TRONG TUẦN
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#090d24]/80 text-cyan-200 border border-cyan-400/40 backdrop-blur-md shadow-md">
-                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>{formatViewCount(getItemDisplayViews(currentItem))} lượt xem</span>
-                  </span>
                 </div>
 
                 {/* Title */}
-                <div onClick={() => onViewDetail(currentItem.slug)} className="cursor-pointer group">
+                <a
+                  href={buildContentHref(type, currentItem.slug)}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onViewDetail(currentItem.slug);
+                  }}
+                  className="block cursor-pointer group"
+                >
                   <h1 className="text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-white group-hover:text-cyan-300 transition-colors tracking-tight font-heading leading-snug drop-shadow-2xl">
                     {displayTitle}
                   </h1>
                   <p className="text-sm sm:text-base text-cyan-300 font-semibold mt-1 tracking-wide">
                     Tác giả: {displayAuthor}
                   </p>
-                </div>
+                </a>
 
                 {/* Tags row: Quốc gia, 1 nhãn thể loại, Trạng thái, Chương hiện tại */}
                 <div className="flex flex-wrap items-center gap-2 pt-0.5 max-w-3xl 2xl:max-w-4xl">
@@ -532,7 +535,7 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                   className={`absolute cursor-pointer group transition-all duration-700 ${
                     isCurrent ? 'z-30 scale-110' : 'z-20 hover:scale-125'
                   }`}
-                  title={`Top ${node.idx + 1}: ${starTitle} (${formatViewCount(getItemDisplayViews(node.item))} lượt xem)`}
+                  title={`Top ${node.idx + 1}: ${starTitle}`}
                 >
                   <div className="relative flex items-center justify-center">
                     <div
@@ -628,10 +631,6 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                       <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                       <span>TOP {currentIndex + 1}</span>
                     </div>
-                    <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-xl bg-[#090d24]/85 text-cyan-200 text-[10.5px] font-bold border border-cyan-400/40 backdrop-blur-md shadow-lg">
-                      <Eye className="w-3 h-3 text-cyan-400" />
-                      <span>{formatViewCount(getItemDisplayViews(currentItem))}</span>
-                    </div>
 
                     {/* Bottom Title Bar on Card */}
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 text-center">
@@ -674,7 +673,7 @@ export const StoryHeroBanner: React.FC<StoryHeroBannerProps> = ({
                 <button
                   key={`bottom-strip-${item.slug}`}
                   onClick={() => handleGoTo(idx)}
-                  title={`Top ${idx + 1}: ${itemTitle} (${formatViewCount(getItemDisplayViews(item))} lượt xem)`}
+                  title={`Top ${idx + 1}: ${itemTitle}`}
                   className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
                     isActive
                       ? 'btn-dammy text-white shadow-md scale-105'

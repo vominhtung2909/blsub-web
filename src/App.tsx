@@ -74,6 +74,7 @@ import { TrustPageView } from './components/TrustPageView';
 import { CommunityThreadsSection } from './components/CommunityThreadsSection';
 import { ContinueReadingSection } from './components/ContinueReadingSection';
 import { OrbitFeedView } from './components/OrbitFeedView';
+import { SearchResultsView } from './components/SearchResultsView';
 import { ComicItem } from './types/comic';
 import { NovelItem } from './types/novel';
 import { getComicBySlug, fetchLiveComicDetail } from './services/comicService';
@@ -171,6 +172,7 @@ export default function App() {
   // Community Feed filter tag state
   const [communityTag, setCommunityTag] = useState<string>('all');
   const [globalRealtimeSearch, setGlobalRealtimeSearch] = useState<string>('');
+  const [searchPageQuery, setSearchPageQuery] = useState<string>('');
 
   // Movie list states
   const [movies, setMovies] = useState<MovieItem[]>([]);
@@ -632,8 +634,8 @@ export default function App() {
 
     if (path === '/tim-kiem') {
       const q = searchParams.get('q') || '';
-      setViewMode('movies');
-      setActiveFilter({ type: 'search', value: q, label: `Kết quả tìm kiếm: "${q}"` });
+      setSearchPageQuery(q);
+      setViewMode('search');
       return;
     }
 
@@ -904,7 +906,9 @@ export default function App() {
   };
 
   const activeModule: 'home' | 'movies' | 'comics' | 'novels' =
-    viewMode.startsWith('comic')
+    viewMode === 'search'
+      ? 'home'
+      : viewMode.startsWith('comic')
       ? 'comics'
       : viewMode.startsWith('novel')
       ? 'novels'
@@ -1433,6 +1437,19 @@ export default function App() {
               onBookmarkChanged={refreshCounters}
             />
           </div>
+        )}
+
+        {/* Trang Tìm Kiếm Tổng Hợp (/tim-kiem?q=...) */}
+        {viewMode === 'search' && (
+          <SearchResultsView
+            query={searchPageQuery}
+            onSelectMovie={handleSelectMovie}
+            onSelectComic={handleSelectComic}
+            onSelectNovel={handleSelectNovel}
+            onSearchSubmit={handleSearch}
+            onBackHome={handleNavigateHome}
+            onBookmarkChanged={refreshCounters}
+          />
         )}
 
         {/* Trang Mới Cập Nhật (/moi-cap-nhat) & Bảng Xếp Hạng (/xep-hang) */}

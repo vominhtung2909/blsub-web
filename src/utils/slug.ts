@@ -1,3 +1,5 @@
+import type React from 'react';
+
 /**
  * Chuyển chuỗi tiếng Việt/ký tự đặc biệt thành URL slug chuẩn SEO:
  * - Chuyển về chữ thường
@@ -203,4 +205,39 @@ export function parseChapterNumberFromSlug(chuongSlug: string): number | null {
     return Number.isFinite(num) ? num : null;
   }
   return null;
+}
+
+/**
+ * Tạo đường dẫn nội bộ chuẩn SEO cho Phim, Truyện Tranh, Tiểu Thuyết.
+ */
+export function buildContentHref(
+  kind: 'movie' | 'comic' | 'novel',
+  slug: string
+): string {
+  const cleanSlug = String(slug || '').trim().replace(/^\/+|\/+$/g, '');
+  if (kind === 'comic') return `/truyen-tranh/${cleanSlug}`;
+  if (kind === 'novel') return `/tieu-thuyet/${cleanSlug}`;
+  return `/phim/${cleanSlug}`;
+}
+
+/**
+ * Kiểm tra click chuột trái thuần (không giữ Ctrl/Cmd/Shift/Alt) để SPA điều hướng mượt,
+ * còn chuột giữa / Ctrl+Click / Cmd+Click giữ nguyên hành vi mở tab mới của trình duyệt.
+ */
+export function isPlainLeftClick(e: React.MouseEvent): boolean {
+  return !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0;
+}
+
+/**
+ * Chuẩn hóa chuỗi để tìm kiếm tiếng Việt không phân biệt hoa/thường và có dấu/không dấu.
+ */
+export function normalizeSearchText(text?: string | number | null): string {
+  if (text === undefined || text === null) return '';
+  return String(text)
+    .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }

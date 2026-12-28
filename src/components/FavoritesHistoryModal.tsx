@@ -34,6 +34,7 @@ import {
   ReadingHistoryItem,
 } from '../services/readingHistory';
 import { useLanguage } from '../context/LanguageContext';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface FavoritesHistoryModalProps {
   isOpen: boolean;
@@ -103,6 +104,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
 
   // Delete Bookmark Handlers
   const handleRemoveMovieBookmark = (e: React.MouseEvent, item: BookmarkItem) => {
+    e.preventDefault();
     e.stopPropagation();
     toggleBookmark({
       slug: item.slug,
@@ -115,6 +117,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
   };
 
   const handleRemoveComicBookmark = (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
     e.stopPropagation();
     removeComicBookmark(slug);
     setLocalComicBookmarks((prev) => prev.filter((c) => c.slug !== slug));
@@ -122,6 +125,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
   };
 
   const handleRemoveNovelBookmark = (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
     e.stopPropagation();
     removeNovelBookmark(slug);
     setLocalNovelBookmarks((prev) => prev.filter((n) => n.slug !== slug));
@@ -152,6 +156,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
 
   // Delete History Handlers
   const handleRemoveWatchHistory = (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
     e.stopPropagation();
     removeWatchHistoryItem(slug);
     setLocalWatchHistory((prev) => prev.filter((h) => h.slug !== slug));
@@ -159,6 +164,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
   };
 
   const handleRemoveReadingHistory = (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
     e.stopPropagation();
     removeReadingHistory(slug);
     setLocalReadingHistory((prev) => prev.filter((r) => r.slug !== slug));
@@ -458,9 +464,12 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
                     {localMovieBookmarks.map((item) => (
-                      <div
+                      <a
                         key={item.slug}
-                        onClick={() => {
+                        href={buildContentHref('movie', item.slug)}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
                           onClose();
                           onSelectMovie(item.slug);
                         }}
@@ -494,7 +503,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                             {item.current_episode || item.quality || 'HD'}
                           </p>
                         </div>
-                      </div>
+                      </a>
                     ))}
                   </div>
                 </div>
@@ -509,9 +518,12 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
                     {localComicBookmarks.map((comic) => (
-                      <div
+                      <a
                         key={comic.slug}
-                        onClick={() => {
+                        href={buildContentHref('comic', comic.slug)}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
                           onClose();
                           if (onSelectComic) onSelectComic(comic.slug);
                         }}
@@ -541,7 +553,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                             {comic.latestChapter || 'Truyện Tranh'}
                           </p>
                         </div>
-                      </div>
+                      </a>
                     ))}
                   </div>
                 </div>
@@ -556,9 +568,12 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
                     {localNovelBookmarks.map((novel) => (
-                      <div
+                      <a
                         key={novel.slug}
-                        onClick={() => {
+                        href={buildContentHref('novel', novel.slug)}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
                           onClose();
                           if (onSelectNovel) onSelectNovel(novel.slug);
                         }}
@@ -588,7 +603,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                             {novel.author} • {novel.latestChapter || 'Full 30 Chương'}
                           </p>
                         </div>
-                      </div>
+                      </a>
                     ))}
                   </div>
                 </div>
@@ -629,9 +644,12 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
               ) : (
                 <div className="divide-y divide-purple-500/15">
                   {unifiedHistoryList.map((item, idx) => (
-                    <div
+                    <a
                       key={`${item.kind}-${item.slug}-${idx}`}
-                      onClick={() => {
+                      href={buildContentHref(item.kind, item.slug)}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
                         onClose();
                         if (item.kind === 'movie') {
                           onSelectMovie(item.slug);
@@ -724,7 +742,7 @@ export const FavoritesHistoryModal: React.FC<FavoritesHistoryModalProps> = ({
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                    </div>
+                    </a>
                   ))}
                 </div>
               )}

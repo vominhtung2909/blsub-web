@@ -5,6 +5,7 @@ import { isBookmarked, toggleBookmark } from '../services/storage';
 import { getMoviesForRow } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { isMovieCompleted, getStatusBadgeStyle, getTypeBadgeStyle, getPosterEpisodeBadge } from '../utils/movieBadgeHelpers';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface MovieRowProps {
   title: string;
@@ -228,10 +229,19 @@ const MovieRowCard: React.FC<MovieRowCardProps> = ({
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const handleBookmark = (e: React.MouseEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     const state = toggleBookmark(movie);
     setIsSaved(state);
     if (onBookmarkChanged) onBookmarkChanged();
+  };
+
+  const movieHref = buildContentHref('movie', movie.slug);
+
+  const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
+    onSelectMovie(movie.slug);
   };
 
   const posterSrc =
@@ -250,8 +260,9 @@ const MovieRowCard: React.FC<MovieRowCardProps> = ({
   const translatedStatus = translateStatus(movie.trang_thai || movie.quality || '');
 
   return (
-    <div
-      onClick={() => onSelectMovie(movie.slug)}
+    <a
+      href={movieHref}
+      onClick={handleCardClick}
       className="movie-slider-card flex-shrink-0 group relative flex flex-col rounded-xl overflow-hidden bg-[#090d1f]/85 backdrop-blur-md border border-purple-500/20 hover:border-cyan-400/60 transition-all duration-300 transform hover:-translate-y-1.5 hover:scale-[1.03] hover:z-20 shadow-lg shadow-black/60 hover:shadow-[0_0_28px_rgba(56,189,248,0.35)] cursor-pointer select-none"
       style={{ scrollSnapAlign: 'start' }}
     >
@@ -323,6 +334,7 @@ const MovieRowCard: React.FC<MovieRowCardProps> = ({
 
         {/* Floating Bookmark Button */}
         <button
+          type="button"
           onClick={handleBookmark}
           title={isSaved ? t.hero.saved : t.hero.bookmark}
           className={`absolute bottom-2.5 right-2.5 z-20 p-2 rounded-xl backdrop-blur-md transition-all duration-200 shadow-md ${
@@ -370,6 +382,6 @@ const MovieRowCard: React.FC<MovieRowCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };

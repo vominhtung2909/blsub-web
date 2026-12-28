@@ -9,26 +9,38 @@ import {
   getStoryStatusLabel,
   isStoryCompleted,
 } from '../utils/storyHelpers';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface NovelCardProps {
   novel: NovelItem;
   onSelect: (slug: string) => void;
   onBookmarkChanged?: () => void;
+  contentTypeLabel?: string;
 }
 
 export const NovelCard: React.FC<NovelCardProps> = ({
   novel,
   onSelect,
   onBookmarkChanged,
+  contentTypeLabel,
 }) => {
   const [isSaved, setIsSaved] = useState(() => isNovelBookmarked(novel.slug));
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const handleBookmark = (e: React.MouseEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     const state = toggleNovelBookmark(novel);
     setIsSaved(state);
     if (onBookmarkChanged) onBookmarkChanged();
+  };
+
+  const novelHref = buildContentHref('novel', novel.slug);
+
+  const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
+    onSelect(novel.slug);
   };
 
   // Trạng thái & chương hiện cập nhật đồng bộ
@@ -43,9 +55,10 @@ export const NovelCard: React.FC<NovelCardProps> = ({
   const displayCountry = (novel.quoc_gia || novel.country || 'Đang cập nhật').trim();
 
   return (
-    <div
+    <a
       id={`novel-card-${novel.slug}`}
-      onClick={() => onSelect(novel.slug)}
+      href={novelHref}
+      onClick={handleCardClick}
       className="group relative flex flex-col rounded-xl overflow-hidden bg-[#090d1f]/85 backdrop-blur-md border border-purple-500/20 hover:border-cyan-400/60 shadow-lg shadow-black/60 hover:shadow-[0_0_28px_rgba(56,189,248,0.35)] transition-all duration-300 transform hover:-translate-y-1.5 hover:scale-[1.03] cursor-pointer select-none"
     >
       {/* Poster Image Container */}
@@ -96,8 +109,15 @@ export const NovelCard: React.FC<NovelCardProps> = ({
           </span>
         </div>
 
+        {contentTypeLabel && (
+          <span className="absolute bottom-2.5 left-2.5 z-10 pointer-events-none px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-[#070a1c]/85 backdrop-blur-md text-pink-200 border border-pink-400/40 shadow-md">
+            {contentTypeLabel}
+          </span>
+        )}
+
         {/* Floating Quick Bookmark Button */}
         <button
+          type="button"
           onClick={handleBookmark}
           title={isSaved ? 'Xóa khỏi tủ truyện' : 'Lưu truyện'}
           className={`absolute bottom-2.5 right-2.5 z-20 p-2 rounded-xl backdrop-blur-md transition-all duration-200 cursor-pointer shadow-md ${
@@ -148,6 +168,6 @@ export const NovelCard: React.FC<NovelCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };

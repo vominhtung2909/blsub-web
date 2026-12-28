@@ -13,7 +13,6 @@ import {
   Sparkles,
   Star,
   Bot,
-  Eye,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MovieItem } from '../types/movie';
@@ -21,11 +20,7 @@ import { isBookmarked, toggleBookmark } from '../services/storage';
 import { useLanguage } from '../context/LanguageContext';
 import { getCategoryStyle } from '../utils/categoryHelpers';
 import { slugifyVietnamese } from '../services/sheetService';
-import {
-  formatViewCount,
-  getItemViewsByMetric,
-  resolveActiveViewsMetric,
-} from '../services/weeklyRankingService';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 function getHeroCountryStyle(slug: string) {
   switch (slug) {
@@ -317,11 +312,6 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
   const featuredMovies = movies.slice(0, 10);
   const currentMovie = featuredMovies[currentIndex] || movies[0];
-  const activeViewsMetric = resolveActiveViewsMetric(featuredMovies);
-  const getMovieDisplayViews = (movie: MovieItem): number =>
-    typeof movie.display_views === 'number'
-      ? movie.display_views
-      : getItemViewsByMetric(movie, activeViewsMetric);
 
   useEffect(() => {
     if (currentMovie) {
@@ -446,9 +436,14 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               className="flex flex-col items-center space-y-3.5 sm:space-y-4"
             >
               {/* TOP: ACTIVE HERO POSTER WITH CONSTELLATION GLOW */}
-              <div
-                onClick={() => onWatchMovie(currentMovie.slug)}
-                className="relative w-full overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#090d24]/60 backdrop-blur-md shadow-[0_0_30px_rgba(56,189,248,0.25)] group cursor-pointer aspect-[16/10] sm:aspect-[16/9] max-h-[320px]"
+              <a
+                href={buildContentHref('movie', currentMovie.slug)}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onWatchMovie(currentMovie.slug);
+                }}
+                className="relative block w-full overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#090d24]/60 backdrop-blur-md shadow-[0_0_30px_rgba(56,189,248,0.25)] group cursor-pointer aspect-[16/10] sm:aspect-[16/9] max-h-[320px]"
               >
                 <img
                   src={
@@ -476,10 +471,6 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                     <Sparkles className="w-3.5 h-3.5 fill-white" />
                     TOP {currentIndex + 1} PHIM HOT TRONG TUẦN
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#090d24]/85 text-cyan-200 border border-cyan-400/35 backdrop-blur-md shadow-md shrink-0">
-                    <Eye className="w-3 h-3 text-cyan-400" />
-                    <span>{formatViewCount(getMovieDisplayViews(currentMovie))}</span>
-                  </span>
                 </div>
 
                 {/* Center Play Button Overlay */}
@@ -503,11 +494,19 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                     </span>
                   )}
                 </div>
-              </div>
+              </a>
 
               {/* BOTTOM: INFORMATION DETAILS */}
               <div className="w-full text-center space-y-2.5 sm:space-y-3">
-                <div onClick={() => onWatchMovie(currentMovie.slug)} className="cursor-pointer group">
+                <a
+                  href={buildContentHref('movie', currentMovie.slug)}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onWatchMovie(currentMovie.slug);
+                  }}
+                  className="block cursor-pointer group"
+                >
                   <h2 className="text-base sm:text-lg font-semibold text-white movie-title-hover tracking-normal font-heading leading-snug drop-shadow-xl">
                     {currentMovie.name}
                   </h2>
@@ -516,7 +515,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                       {currentMovie.original_name}
                     </p>
                   )}
-                </div>
+                </a>
 
                 {/* Tags row */}
                 <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-0.5 max-w-xl mx-auto">
@@ -641,14 +640,18 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                     <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                     TOP {currentIndex + 1} PHIM HOT TRONG TUẦN
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#090d24]/80 text-cyan-200 border border-cyan-400/40 backdrop-blur-md shadow-md">
-                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>{formatViewCount(getMovieDisplayViews(currentMovie))} lượt xem</span>
-                  </span>
                 </div>
 
                 {/* Title */}
-                <div onClick={() => onWatchMovie(currentMovie.slug)} className="cursor-pointer group">
+                <a
+                  href={buildContentHref('movie', currentMovie.slug)}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onWatchMovie(currentMovie.slug);
+                  }}
+                  className="block cursor-pointer group"
+                >
                   <h1 className="text-lg sm:text-xl lg:text-2xl xl:text-3xl font-black text-white movie-title-hover tracking-tight font-heading leading-snug drop-shadow-2xl">
                     {currentMovie.name}
                   </h1>
@@ -657,7 +660,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                       {currentMovie.original_name}
                     </p>
                   )}
-                </div>
+                </a>
 
                 {/* Badges */}
                 <div className="flex flex-wrap items-center gap-2 pt-0.5 max-w-3xl 2xl:max-w-4xl">
@@ -840,7 +843,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                   className={`absolute cursor-pointer group transition-all duration-700 ${
                     isCurrent ? 'z-30 scale-110' : 'z-20 hover:scale-125'
                   }`}
-                  title={`Top ${node.idx + 1}: ${node.movie.name} (${formatViewCount(getMovieDisplayViews(node.movie))} lượt xem)`}
+                  title={`Top ${node.idx + 1}: ${node.movie.name}`}
                 >
                   {/* Glowing Orbit Particle Ring */}
                   <div className="relative flex items-center justify-center">
@@ -899,7 +902,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
                     {/* Floating Tooltip Label */}
                     <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-lg bg-[#090d24]/95 border border-cyan-400/50 text-[10.5px] font-bold text-cyan-200 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40 backdrop-blur-md">
-                      #{node.idx + 1} · {node.movie.name.slice(0, 16)}... · {formatViewCount(getMovieDisplayViews(node.movie))} lượt xem
+                      #{node.idx + 1} · {node.movie.name.slice(0, 16)}...
                     </div>
                   </div>
                 </div>
@@ -955,10 +958,6 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                     <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 px-2.5 py-1 rounded-xl btn-dammy text-white text-xs font-black shadow-lg uppercase border border-white/30">
                       <Star className="w-3.5 h-3.5 fill-white text-white animate-spin" />
                       <span>TOP {currentIndex + 1}</span>
-                    </div>
-                    <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-xl bg-[#090d24]/85 text-cyan-200 text-[10.5px] font-bold border border-cyan-400/40 backdrop-blur-md shadow-lg">
-                      <Eye className="w-3 h-3 text-cyan-400" />
-                      <span>{formatViewCount(getMovieDisplayViews(currentMovie))}</span>
                     </div>
 
                     {/* Bottom Title Bar on Card */}
@@ -1018,7 +1017,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                           ? 'btn-dammy text-white shadow-[0_0_15px_rgba(217,70,239,0.5)] scale-105 font-black border border-white/40'
                           : 'bg-[#090d24]/70 border border-cyan-400/20 text-slate-300 hover:text-white hover:border-cyan-400/60'
                       }`}
-                      title={`Top ${idx + 1}: ${movie.name} (${formatViewCount(getMovieDisplayViews(movie))} lượt xem)`}
+                      title={`Top ${idx + 1}: ${movie.name}`}
                     >
                       <Star
                         className={`w-3 h-3 ${

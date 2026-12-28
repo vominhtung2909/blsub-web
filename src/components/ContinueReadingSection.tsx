@@ -16,6 +16,7 @@ import {
   removeRecentReading,
   clearRecentReadings,
 } from '../services/storage';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface ContinueReadingSectionProps {
   onContinueReading: (type: 'comic' | 'novel', slug: string, chapterNumber: number) => void;
@@ -52,6 +53,7 @@ export const ContinueReadingSection: React.FC<ContinueReadingSectionProps> = ({
   }
 
   const handleRemove = (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
     e.stopPropagation();
     removeRecentReading(slug);
     loadItems();
@@ -111,9 +113,14 @@ export const ContinueReadingSection: React.FC<ContinueReadingSectionProps> = ({
           {items.slice(0, 8).map((item) => {
             const isComic = item.type === 'comic';
             return (
-              <div
+              <a
                 key={item.slug}
-                onClick={() => onContinueReading(item.type, item.slug, item.chapterNumber)}
+                href={buildContentHref(item.type, item.slug)}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onContinueReading(item.type, item.slug, item.chapterNumber);
+                }}
                 className="group relative flex items-center gap-3 p-2.5 rounded-2xl bg-[#06091d]/80 hover:bg-[#0f143a]/90 border border-purple-500/20 hover:border-cyan-400/50 transition-all cursor-pointer shadow-lg hover:shadow-cyan-950/40"
               >
                 {/* Cover thumbnail */}
@@ -159,13 +166,14 @@ export const ContinueReadingSection: React.FC<ContinueReadingSectionProps> = ({
 
                 {/* Dismiss button */}
                 <button
+                  type="button"
                   onClick={(e) => handleRemove(e, item.slug)}
                   title="Xóa khỏi lịch sử"
                   className="absolute top-2 right-2 p-1 rounded-lg text-slate-500 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
-              </div>
+              </a>
             );
           })}
         </div>

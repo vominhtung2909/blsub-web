@@ -6,27 +6,39 @@ import { useLanguage } from '../context/LanguageContext';
 import { getCategoryStyle } from '../utils/categoryHelpers';
 import { slugifyVietnamese } from '../services/sheetService';
 import { isMovieCompleted, getStatusBadgeStyle, getTypeBadgeStyle, getPosterEpisodeBadge } from '../utils/movieBadgeHelpers';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface MovieCardProps {
   movie: MovieItem;
   onSelect: (slug: string) => void;
   onBookmarkChanged?: () => void;
+  contentTypeLabel?: string;
 }
 
 export const MovieCard: React.FC<MovieCardProps> = ({
   movie,
   onSelect,
   onBookmarkChanged,
+  contentTypeLabel,
 }) => {
   const { t, translateCountry, translateType, translateStatus } = useLanguage();
   const [isSaved, setIsSaved] = useState(() => isBookmarked(movie.slug));
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const handleBookmark = (e: React.MouseEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     const state = toggleBookmark(movie);
     setIsSaved(state);
     if (onBookmarkChanged) onBookmarkChanged();
+  };
+
+  const movieHref = buildContentHref('movie', movie.slug);
+
+  const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
+    onSelect(movie.slug);
   };
 
   const posterSrc =
@@ -45,9 +57,10 @@ export const MovieCard: React.FC<MovieCardProps> = ({
   const translatedStatus = translateStatus(movie.trang_thai || movie.quality || '');
 
   return (
-    <div
+    <a
       id={`movie-card-${movie.slug}`}
-      onClick={() => onSelect(movie.slug)}
+      href={movieHref}
+      onClick={handleCardClick}
       className="group relative flex flex-col rounded-xl overflow-hidden bg-[#090d1f]/85 backdrop-blur-md border border-purple-500/20 hover:border-cyan-400/60 shadow-lg shadow-black/60 hover:shadow-[0_0_28px_rgba(56,189,248,0.35)] transition-all duration-300 transform hover:-translate-y-1.5 hover:scale-[1.03] cursor-pointer"
     >
       {/* Poster Image Container */}
@@ -116,8 +129,15 @@ export const MovieCard: React.FC<MovieCardProps> = ({
           </div>
         </div>
 
+        {contentTypeLabel && (
+          <span className="absolute bottom-2.5 left-2.5 z-10 pointer-events-none px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-[#070a1c]/85 backdrop-blur-md text-violet-200 border border-violet-400/40 shadow-md">
+            {contentTypeLabel}
+          </span>
+        )}
+
         {/* Floating Quick Bookmark Button */}
         <button
+          type="button"
           onClick={handleBookmark}
           title={isSaved ? t.hero.saved : t.hero.bookmark}
           className={`absolute bottom-2.5 right-2.5 z-20 p-2 rounded-xl backdrop-blur-md transition-all duration-200 cursor-pointer shadow-md ${
@@ -165,7 +185,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };
 

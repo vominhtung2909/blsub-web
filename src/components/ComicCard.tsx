@@ -9,26 +9,38 @@ import {
   getStoryStatusLabel,
   isStoryCompleted,
 } from '../utils/storyHelpers';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface ComicCardProps {
   comic: ComicItem;
   onSelect: (slug: string) => void;
   onBookmarkChanged?: () => void;
+  contentTypeLabel?: string;
 }
 
 export const ComicCard: React.FC<ComicCardProps> = ({
   comic,
   onSelect,
   onBookmarkChanged,
+  contentTypeLabel,
 }) => {
   const [isSaved, setIsSaved] = useState(() => isComicBookmarked(comic.slug));
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const handleBookmark = (e: React.MouseEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     const state = toggleComicBookmark(comic);
     setIsSaved(state);
     if (onBookmarkChanged) onBookmarkChanged();
+  };
+
+  const comicHref = buildContentHref('comic', comic.slug);
+
+  const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
+    onSelect(comic.slug);
   };
 
   // Trạng thái & chương hiện cập nhật đồng bộ với trang tiểu thuyết
@@ -51,9 +63,10 @@ export const ComicCard: React.FC<ComicCardProps> = ({
   }, [coverUrl]);
 
   return (
-    <div
+    <a
       id={`comic-card-${comic.slug}`}
-      onClick={() => onSelect(comic.slug)}
+      href={comicHref}
+      onClick={handleCardClick}
       className="group relative flex flex-col rounded-xl overflow-hidden bg-[#090d1f]/85 backdrop-blur-md border border-purple-500/20 hover:border-cyan-400/60 shadow-lg shadow-black/60 hover:shadow-[0_0_28px_rgba(56,189,248,0.35)] transition-all duration-300 transform hover:-translate-y-1.5 hover:scale-[1.03] cursor-pointer select-none"
     >
       {/* Poster Image Container */}
@@ -107,8 +120,15 @@ export const ComicCard: React.FC<ComicCardProps> = ({
           </span>
         </div>
 
+        {contentTypeLabel && (
+          <span className="absolute bottom-2.5 left-2.5 z-10 pointer-events-none px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-[#070a1c]/85 backdrop-blur-md text-cyan-200 border border-cyan-400/40 shadow-md">
+            {contentTypeLabel}
+          </span>
+        )}
+
         {/* Floating Quick Bookmark Button */}
         <button
+          type="button"
           onClick={handleBookmark}
           title={isSaved ? 'Xóa khỏi tủ truyện' : 'Lưu truyện'}
           className={`absolute bottom-2.5 right-2.5 z-20 p-2 rounded-xl backdrop-blur-md transition-all duration-200 cursor-pointer shadow-md ${
@@ -159,6 +179,6 @@ export const ComicCard: React.FC<ComicCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };

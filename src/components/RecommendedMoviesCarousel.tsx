@@ -9,6 +9,7 @@ import {
   getTypeBadgeStyle,
   isMovieCompleted,
 } from '../utils/movieBadgeHelpers';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface RecommendedMoviesCarouselProps {
   title?: string;
@@ -137,10 +138,19 @@ const RecommendedHomeStyleCard: React.FC<RecommendedHomeStyleCardProps> = ({
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const handleBookmark = (e: React.MouseEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     const state = toggleBookmark(movie);
     setIsSaved(state);
     if (onBookmarkChanged) onBookmarkChanged();
+  };
+
+  const movieHref = buildContentHref('movie', movie.slug);
+
+  const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
+    onSelect(movie.slug);
   };
 
   const posterSrc =
@@ -156,8 +166,9 @@ const RecommendedHomeStyleCard: React.FC<RecommendedHomeStyleCardProps> = ({
   const translatedStatus = translateStatus(movie.trang_thai || movie.quality || '');
 
   return (
-    <div
-      onClick={() => onSelect(movie.slug)}
+    <a
+      href={movieHref}
+      onClick={handleCardClick}
       className="flex-shrink-0 w-[calc((100%-12px)/2)] sm:w-[calc((100%-32px)/3)] md:w-[calc((100%-48px)/4)] xl:w-[calc((100%-48px)/4)] group relative flex flex-col rounded-xl overflow-hidden bg-[#090d1f]/85 backdrop-blur-md border border-purple-500/20 hover:border-cyan-400/60 transition-all duration-300 transform hover:-translate-y-1.5 hover:scale-[1.03] hover:z-20 shadow-lg shadow-black/60 hover:shadow-[0_0_28px_rgba(56,189,248,0.35)] cursor-pointer select-none"
       style={{ scrollSnapAlign: 'start' }}
     >
@@ -277,6 +288,6 @@ const RecommendedHomeStyleCard: React.FC<RecommendedHomeStyleCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };

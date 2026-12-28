@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Eye,
   Bookmark,
   Check,
   CornerDownRight,
@@ -24,6 +23,7 @@ import {
   addOrbitReply,
   toggleCommentLike,
 } from '../services/orbitCommentService';
+import { buildContentHref, isPlainLeftClick } from '../utils/slug';
 
 interface OrbitFeedCardProps {
   item: BloomOrbitFeedItem;
@@ -129,7 +129,13 @@ export const OrbitFeedCard: React.FC<OrbitFeedCardProps> = ({
     };
   }, [comments]);
 
-  const handleAction = () => {
+  const itemHref = buildContentHref(item.type, item.slug);
+
+  const handleAction = (e?: React.MouseEvent) => {
+    if (e) {
+      if (!isPlainLeftClick(e)) return;
+      e.preventDefault();
+    }
     if (item.type === 'movie' && onOpenMovie) onOpenMovie(item.slug);
     else if (item.type === 'comic' && onOpenComic) onOpenComic(item.slug);
     else if (item.type === 'novel' && onOpenNovel) onOpenNovel(item.slug);
@@ -270,9 +276,10 @@ export const OrbitFeedCard: React.FC<OrbitFeedCardProps> = ({
       {/* NỘI DUNG TÁC PHẨM: Ảnh bìa bo góc + Tiêu đề in đậm + Tác giả + Thể loại + Tóm tắt */}
       <div className="relative z-10 flex flex-col sm:flex-row gap-4 sm:gap-6 items-start">
         {/* Ảnh bìa bo góc */}
-        <div
+        <a
+          href={itemHref}
           onClick={handleAction}
-          className="relative w-full sm:w-[145px] md:w-[165px] shrink-0 rounded-2xl overflow-hidden border border-white/10 shadow-lg cursor-pointer group/cover aspect-[3/4]"
+          className="relative block w-full sm:w-[145px] md:w-[165px] shrink-0 rounded-2xl overflow-hidden border border-white/10 shadow-lg cursor-pointer group/cover aspect-[3/4]"
         >
           <img
             src={normalizeImageUrl(item.cover)}
@@ -298,17 +305,16 @@ export const OrbitFeedCard: React.FC<OrbitFeedCardProps> = ({
               </span>
             </div>
           )}
-        </div>
+        </a>
 
         {/* Cột thông tin chi tiết */}
         <div className="flex-1 min-w-0 space-y-3 w-full">
           <div>
-            <h2
-              onClick={handleAction}
-              className="text-lg sm:text-xl md:text-2xl font-bold text-white hover:text-cyan-300 transition-colors font-heading tracking-normal cursor-pointer line-clamp-2"
-            >
-              {item.title}
-            </h2>
+            <a href={itemHref} onClick={handleAction} className="block">
+              <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-white hover:text-cyan-300 transition-colors font-heading tracking-normal cursor-pointer line-clamp-2">
+                {item.title}
+              </h2>
+            </a>
 
             {item.subTitle && (
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5 font-medium line-clamp-1">
@@ -389,10 +395,6 @@ export const OrbitFeedCard: React.FC<OrbitFeedCardProps> = ({
             </button>
 
             <div className="flex items-center gap-3 text-xs text-slate-400">
-              <span className="flex items-center gap-1">
-                <Eye className="w-3.5 h-3.5 text-slate-400" />
-                <span>{item.views?.toLocaleString('vi-VN')}</span>
-              </span>
               <span className="flex items-center gap-1 text-slate-300 font-medium">
                 <MessageCircle className="w-3.5 h-3.5 text-slate-400" />
                 <span>{comments.length} thảo luận</span>
