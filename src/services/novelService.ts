@@ -17,6 +17,8 @@ export const TRUYEN_DATA_BASE_URL =
 export const NOVELS_INDEX_JSON_URL = `${TRUYEN_DATA_BASE_URL}/novels_index.json`;
 
 export interface NovelIndexEntry {
+  slug?: string;
+  stt?: string | number;
   file?: string;
   chapters?: number;
   updatedAt?: string;
@@ -34,6 +36,8 @@ export interface RemoteNovelChapterRaw {
 }
 
 export interface RemoteNovelRecord {
+  slug?: string;
+  stt?: string | number;
   ten_truyen?: string;
   url?: string;
   chapters?: RemoteNovelChapterRaw[];
@@ -77,7 +81,7 @@ let lastNovelsIndexFetchTime = 0;
 let inFlightNovelsIndexPromise: Promise<RemoteNovelsIndexData> | null = null;
 const INDEX_CACHE_TTL_MS = 60 * 1000; // 60s in-memory TTL; F5 always reloads fresh
 
-// In-memory cache (Map) for individual novel JSON files (novels/{id}.json)
+// In-memory cache (Map) for individual novel JSON files (novels/{slug}.json)
 // so switching between chapters in the same novel never re-fetches from network.
 const novelDetailCache = new Map<string, RemoteNovelRecord>();
 const novelDetailInFlight = new Map<string, Promise<RemoteNovelRecord | null>>();
@@ -158,10 +162,10 @@ export function countWordsFromHtml(rawHtml: string): number {
 }
 
 /**
- * Build a safe raw GitHub URL for a novel JSON file from index[id]?.file or fallback novels/{id}.json.
+ * Build a safe raw GitHub URL for a novel JSON file from index[slug]?.file or fallback novels/{slug}.json.
  */
-function buildNovelFileUrl(novelId: string, indexEntry?: NovelIndexEntry | null): string {
-  const fallbackPath = `novels/${encodeURIComponent(novelId)}.json`;
+function buildNovelFileUrl(novelKey: string, indexEntry?: NovelIndexEntry | null): string {
+  const fallbackPath = `novels/${encodeURIComponent(novelKey)}.json`;
   const rawFile = String(indexEntry?.file || '').trim();
 
   if (!rawFile) {
@@ -188,9 +192,12 @@ function buildNovelFileUrl(novelId: string, indexEntry?: NovelIndexEntry | null)
 }
 
 /**
- * Normalize a novel ID key against novels_index.json (e.g. "01" -> "1" if "1" exists in index).
+ * Normalize a novel key against novels_index.json (prioritizes slug).
  */
-function normalizeNovelIdKey(rawKey: string | number | undefined | null, index?: RemoteNovelsIndexData | null): string | null {
+function normalizeNovelIdKey(
+  rawKey: string | number | undefined | null,
+  index?: RemoteNovelsIndexData | null
+): string | null {
   if (rawKey === undefined || rawKey === null) return null;
   const trimmed = String(rawKey).trim();
   if (!trimmed || trimmed === 'undefined' || trimmed === 'null') return null;
@@ -199,58 +206,45 @@ function normalizeNovelIdKey(rawKey: string | number | undefined | null, index?:
     return trimmed;
   }
 
-  const numeric = Number(trimmed);
-  if (!Number.isNaN(numeric) && Number.isFinite(numeric)) {
-    const numericKey = String(numeric);
-    if (index && index[numericKey]) {
-      return numericKey;
-    }
-    return numericKey;
+  const slugKey = slugifyVietnamese(trimmed).toLowerCase();
+  if (index && slugKey && index[slugKey]) {
+    return slugKey;
   }
 
-  return trimmed;
+  return slugKey || trimmed;
 }
 
 /**
- * Resolve the novel ID (matching key in novels_index.json & filename novels/{id}.json).
- * Priority: exact `stt` -> cached catalog item by `slug` -> id prefix -> optional index metadata -> numeric slug.
+ * Resolve the novel key (matching key in novels_index.json & filename novels/{slug}.json).
+ * Priority: slug -> slugified title -> index metadata (slug/title/url) -> legacy numeric stt.
  */
 export function resolveNovelId(
   target: NovelMatchTarget,
   index?: RemoteNovelsIndexData | null
 ): string | null {
-  // 1. Primary: `stt`
-  if (target.stt !== undefined && target.stt !== null) {
-    const key = normalizeNovelIdKey(target.stt, index);
-    if (key) return key;
-  }
+  // 1. Primary: slug / slugified title
+  const candidateSlugs = [
+    target.slug,
+    target.ten_truyen ? slugifyVietnamese(target.ten_truyen) : '',
+    target.title ? slugifyVietnamese(target.title) : '',
+  ]
+    .map((s) => String(s || '').trim().toLowerCase())
+    .filter(Boolean);
 
-  // 2. Fallback: look up cached novel list by slug / title
-  if (target.slug) {
-    const slugLower = target.slug.trim().toLowerCase();
-    const cachedMatch = cachedLiveNovels.find(
-      (n) =>
-        n.slug === slugLower ||
-        slugifyVietnamese(n.ten_truyen || n.title || '') === slugLower
-    );
-    if (cachedMatch?.stt !== undefined && cachedMatch?.stt !== null) {
-      const key = normalizeNovelIdKey(cachedMatch.stt, index);
-      if (key) return key;
+  for (const s of candidateSlugs) {
+    if (index && index[s]) {
+      return s;
+    }
+    const normalized = slugifyVietnamese(s).toLowerCase();
+    if (index && normalized && index[normalized]) {
+      return normalized;
     }
   }
 
-  // 3. Fallback: extract numeric ID from internal id format (`sheet-novel-{stt}-{slug}` or `remote-novel-{stt}-{slug}`)
-  if (target.id) {
-    const idMatch = String(target.id).match(/^(?:sheet|remote)-novel-([^-]+)(?:-|$)/i);
-    if (idMatch?.[1]) {
-      const key = normalizeNovelIdKey(idMatch[1], index);
-      if (key) return key;
-    }
-  }
-
-  // 4. Fallback: match optional metadata fields in novels_index.json if present
+  // 2. Fallback: match optional metadata fields in novels_index.json
   if (index && typeof index === 'object') {
     const entries = Object.entries(index);
+
     const targetTitles = [target.ten_truyen, target.title]
       .map((t) => normalizeMatchText(t))
       .filter(Boolean);
@@ -264,20 +258,18 @@ export function resolveNovelId(
       }
     }
 
-    const targetSlugs = [
-      target.slug,
-      target.ten_truyen ? slugifyVietnamese(target.ten_truyen) : '',
-      target.title ? slugifyVietnamese(target.title) : '',
-    ]
-      .map((s) => String(s || '').trim().toLowerCase())
-      .filter(Boolean);
-
-    if (targetSlugs.length > 0) {
+    if (candidateSlugs.length > 0) {
       for (const [idKey, entry] of entries) {
-        const recSlug = entry?.ten_truyen
+        const recSlug = String(entry?.slug || '')
+          .trim()
+          .toLowerCase();
+        const titleSlug = entry?.ten_truyen
           ? slugifyVietnamese(entry.ten_truyen).toLowerCase()
           : '';
-        if (recSlug && targetSlugs.includes(recSlug)) {
+        if (
+          (recSlug && candidateSlugs.includes(recSlug)) ||
+          (titleSlug && candidateSlugs.includes(titleSlug))
+        ) {
           return idKey;
         }
       }
@@ -293,9 +285,15 @@ export function resolveNovelId(
     }
   }
 
-  // 5. Fallback: if slug itself is a number (e.g. /tieu-thuyet/1)
-  if (target.slug && /^\d+$/.test(target.slug.trim())) {
-    return normalizeNovelIdKey(target.slug.trim(), index);
+  // 3. Fallback: if index not loaded yet or file matches slug directly
+  if (candidateSlugs.length > 0) {
+    return slugifyVietnamese(candidateSlugs[0]).toLowerCase() || candidateSlugs[0];
+  }
+
+  // 4. Legacy fallback: numeric stt only if present in index
+  if (target.stt !== undefined && target.stt !== null) {
+    const sttKey = String(target.stt).trim();
+    if (index && index[sttKey]) return sttKey;
   }
 
   return null;
@@ -314,10 +312,6 @@ function resolveIndexEntry(
 
   if (index[idKey]) {
     return { idKey, entry: index[idKey] };
-  }
-  const numericKey = String(Number(idKey));
-  if (!Number.isNaN(Number(idKey)) && index[numericKey]) {
-    return { idKey: numericKey, entry: index[numericKey] };
   }
   return null;
 }
@@ -375,7 +369,7 @@ export async function fetchRemoteNovelsIndex(
 }
 
 /**
- * Fetch a single novel detail JSON (novels/{id}.json) on demand and cache it in memory.
+ * Fetch a single novel detail JSON (novels/{slug}.json) on demand and cache it in memory.
  * Returns null if the file does not exist (404) or JSON is invalid.
  * Throws on network / HTTP 5xx errors so callers can offer a retry button.
  */
@@ -398,7 +392,7 @@ export async function fetchRemoteNovelRecordById(
   }
 
   const requestPromise = (async (): Promise<RemoteNovelRecord | null> => {
-    // Ensure we have index info to read `index[id]?.file` (non-throwing fallback if unavailable)
+    // Ensure we have index info to read `index[slug]?.file` (non-throwing fallback if unavailable)
     const index = cachedNovelsIndex ?? (await fetchRemoteNovelsIndex(false));
     const resolvedKey = normalizeNovelIdKey(cleanId, index) || cleanId;
     const indexEntry = index?.[resolvedKey] || index?.[cleanId] || null;
@@ -478,7 +472,7 @@ export function clearNovelDetailCache(novelId?: string | number): void {
 }
 
 /**
- * Map raw chapters from novels/{id}.json into NovelChapter[].
+ * Map raw chapters from novels/{slug}.json into NovelChapter[].
  */
 export function mapRemoteChaptersToNovelChapters(
   slug: string,
@@ -508,7 +502,7 @@ export function mapRemoteChaptersToNovelChapters(
 }
 
 /**
- * Fetch chapters for a specific novel on demand from novels/{id}.json (cached in memory).
+ * Fetch chapters for a specific novel on demand from novels/{slug}.json (cached in memory).
  */
 export async function fetchNovelChaptersFromRemote(
   target: NovelMatchTarget & { slug: string },
@@ -600,14 +594,14 @@ function resolveLatestNovelTimestamp(
 
 /**
  * Apply lightweight metadata (chapter count + updatedAt) from novels_index.json onto a NovelItem.
- * Does NOT fetch novels/{id}.json! If detail JSON is already in memory cache, preserves it.
+ * Does NOT fetch novels/{slug}.json! If detail JSON is already in memory cache, preserves it.
  */
 function applyIndexEntryToNovel(
   novel: NovelItem,
   index: RemoteNovelsIndexData | null
 ): NovelItem {
   const matched = resolveIndexEntry(novel, index);
-  const resolvedId = matched?.idKey ?? normalizeNovelIdKey(novel.stt, index);
+  const resolvedId = matched?.idKey ?? normalizeNovelIdKey(novel.slug, index);
 
   // If full detail JSON is already cached in memory, reuse it without dropping chapters
   if (resolvedId && novelDetailCache.has(resolvedId)) {
@@ -686,7 +680,7 @@ function applyIndexEntryToNovel(
 
 /**
  * Fetch all novels from Google Sheet TieuThuyet and enrich chapter counts / updated status
- * strictly from the lightweight novels_index.json (never fetches novels/{id}.json in bulk).
+ * strictly from the lightweight novels_index.json (never fetches novels/{slug}.json in bulk).
  */
 export async function fetchLiveNovels(forceRefresh = false): Promise<NovelItem[]> {
   if (!forceRefresh && cachedLiveNovels.length > 0) {
@@ -753,7 +747,7 @@ export async function fetchLiveNovels(forceRefresh = false): Promise<NovelItem[]
 }
 
 /**
- * Fetch full novel metadata and its individual chapters file (novels/{id}.json) on demand.
+ * Fetch full novel metadata and its individual chapters file (novels/{slug}.json) on demand.
  */
 export async function fetchLiveNovelDetail(
   slug: string,
@@ -837,7 +831,7 @@ export async function fetchLiveNovelDetail(
       return updated;
     }
 
-    // Fallback: novel wasn't found in Google Sheet, build minimal object from novels/{id}.json
+    // Fallback: novel wasn't found in Google Sheet, build minimal object from novels/{slug}.json
     if (record && novelId) {
       const chapters = mapRemoteChaptersToNovelChapters(slug, record);
       const title = record.ten_truyen || `Tiểu Thuyết #${novelId}`;
@@ -880,7 +874,7 @@ export async function fetchLiveNovelDetail(
 }
 
 /**
- * Fetch a specific novel chapter from its individual JSON file (novels/{id}.json).
+ * Fetch a specific novel chapter from its individual JSON file (novels/{slug}.json).
  * Reads directly from the in-memory Map cache after the first fetch so switching chapters is instant.
  */
 export async function fetchLiveNovelChapter(
@@ -893,12 +887,12 @@ export async function fetchLiveNovelChapter(
   const num = Number.isNaN(parsed) ? 1 : parsed;
 
   let baseNovel: NovelItem | null =
-    (novelHint && novelHint.stt !== undefined ? novelHint : null) ||
+    (novelHint && novelHint.slug ? novelHint : null) ||
     getNovelBySlug(slug) ||
     null;
 
   // If opened directly via URL before Google Sheet catalog finishes loading, fetch list + index first
-  if (!baseNovel || (baseNovel.stt === undefined && cachedLiveNovels.length === 0)) {
+  if (!baseNovel || (!baseNovel.slug && cachedLiveNovels.length === 0)) {
     await fetchLiveNovels();
     baseNovel = getNovelBySlug(slug) || baseNovel || novelHint || null;
   }

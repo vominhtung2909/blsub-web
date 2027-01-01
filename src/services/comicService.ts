@@ -30,6 +30,8 @@ export interface RemoteComicChapterRaw {
 }
 
 export interface RemoteComicRecord {
+  slug?: string;
+  stt?: string | number;
   ten_truyen?: string;
   url?: string;
   last_chapter_at?: string;
@@ -129,8 +131,9 @@ export async function fetchRemoteComicsChaptersData(): Promise<RemoteComicsChapt
 }
 
 /**
- * Match a selected comic in comics_chapters.json by `stt` first,
- * then fallback to `ten_truyen` / `title`, Vietnamese slug, or source URL.
+ * Match a selected comic in comics_chapters.json by `slug` first,
+ * then fallback to `ten_truyen` / `title`, record metadata (`slug` / `ten_truyen`),
+ * source URL, and finally legacy numeric `stt`.
  */
 export function matchRemoteComicRecord(
   data: RemoteComicsChaptersData,
@@ -138,17 +141,22 @@ export function matchRemoteComicRecord(
 ): { sttKey: string; record: RemoteComicRecord } | null {
   if (!data || typeof data !== 'object') return null;
 
-  // 1. Primary match: exact `stt` key (e.g., "1", "2", "3")
-  if (target.stt !== undefined && target.stt !== null) {
-    const rawStt = String(target.stt).trim();
-    if (rawStt) {
-      if (data[rawStt]) {
-        return { sttKey: rawStt, record: data[rawStt] };
-      }
-      const numericStt = Number(rawStt);
-      if (!Number.isNaN(numericStt) && data[String(numericStt)]) {
-        return { sttKey: String(numericStt), record: data[String(numericStt)] };
-      }
+  const targetSlugs = [
+    target.slug,
+    target.ten_truyen ? slugifyVietnamese(target.ten_truyen) : '',
+    target.title ? slugifyVietnamese(target.title) : '',
+  ]
+    .map((s) => String(s || '').trim().toLowerCase())
+    .filter(Boolean);
+
+  // 1. Primary match: exact `slug` key (or slugified title)
+  for (const rawSlug of targetSlugs) {
+    if (data[rawSlug]) {
+      return { sttKey: rawSlug, record: data[rawSlug] };
+    }
+    const normalizedSlug = slugifyVietnamese(rawSlug).toLowerCase();
+    if (normalizedSlug && data[normalizedSlug]) {
+      return { sttKey: normalizedSlug, record: data[normalizedSlug] };
     }
   }
 
@@ -160,28 +168,26 @@ export function matchRemoteComicRecord(
     .filter(Boolean);
 
   if (targetTitles.length > 0) {
-    for (const [sttKey, record] of entries) {
+    for (const [key, record] of entries) {
       const recTitle = normalizeMatchText(record?.ten_truyen);
       if (recTitle && targetTitles.includes(recTitle)) {
-        return { sttKey, record };
+        return { sttKey: key, record };
       }
     }
   }
 
-  // 3. Fallback match: slugified `ten_truyen` vs `slug`
-  const targetSlugs = [
-    target.slug,
-    target.ten_truyen ? slugifyVietnamese(target.ten_truyen) : '',
-    target.title ? slugifyVietnamese(target.title) : '',
-  ]
-    .map((s) => String(s || '').trim().toLowerCase())
-    .filter(Boolean);
-
+  // 3. Fallback match: record's `slug` or slugified `ten_truyen` vs `targetSlugs`
   if (targetSlugs.length > 0) {
-    for (const [sttKey, record] of entries) {
-      const recSlug = record?.ten_truyen ? slugifyVietnamese(record.ten_truyen).toLowerCase() : '';
-      if (recSlug && targetSlugs.includes(recSlug)) {
-        return { sttKey, record };
+    for (const [key, record] of entries) {
+      const recSlugField = String(record?.slug || '').trim().toLowerCase();
+      const recTitleSlug = record?.ten_truyen
+        ? slugifyVietnamese(record.ten_truyen).toLowerCase()
+        : '';
+      if (
+        (recSlugField && targetSlugs.includes(recSlugField)) ||
+        (recTitleSlug && targetSlugs.includes(recTitleSlug))
+      ) {
+        return { sttKey: key, record };
       }
     }
   }
@@ -189,9 +195,23 @@ export function matchRemoteComicRecord(
   // 4. Fallback match: source URL
   const targetUrl = normalizeUrl(target.linkNguonCao || target.link_nguon_cao);
   if (targetUrl) {
-    for (const [sttKey, record] of entries) {
+    for (const [key, record] of entries) {
       if (record?.url && normalizeUrl(record.url) === targetUrl) {
-        return { sttKey, record };
+        return { sttKey: key, record };
+      }
+    }
+  }
+
+  // 5. Legacy fallback: numeric `stt` only if still present in JSON
+  if (target.stt !== undefined && target.stt !== null) {
+    const rawStt = String(target.stt).trim();
+    if (rawStt) {
+      if (data[rawStt]) {
+        return { sttKey: rawStt, record: data[rawStt] };
+      }
+      const numericStt = Number(rawStt);
+      if (!Number.isNaN(numericStt) && data[String(numericStt)]) {
+        return { sttKey: String(numericStt), record: data[String(numericStt)] };
       }
     }
   }
